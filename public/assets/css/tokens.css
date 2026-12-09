@@ -1,0 +1,169 @@
+/* Veilnote Design Tokens */
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/assets/fonts/fraunces-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/assets/fonts/inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Dark palette (default) */
+  --bg: #0E1116;
+  --surface: #161B22;
+  --surface-2: #1E2530;
+  --border: #2A3340;
+  --text: #E8ECF1;
+  --text-muted: #8A96A6;
+  --accent: #7C8CFF;
+  --accent-strong: #5B6CFF;
+  --accent-warm: #E6B87A;
+  --success: #4CC38A;
+  --danger: #FF6B6B;
+
+  /* Muted label colors (Dark) */
+  --label-sage: rgba(76, 195, 138, 0.14);
+  --label-sage-border: rgba(76, 195, 138, 0.34);
+  --label-slate: rgba(138, 150, 166, 0.16);
+  --label-slate-border: rgba(138, 150, 166, 0.35);
+  --label-amber: rgba(230, 184, 122, 0.14);
+  --label-amber-border: rgba(230, 184, 122, 0.36);
+  --label-rose: rgba(235, 128, 148, 0.14);
+  --label-rose-border: rgba(235, 128, 148, 0.34);
+  --label-mist: rgba(124, 140, 255, 0.14);
+  --label-mist-border: rgba(124, 140, 255, 0.34);
+  --label-clay: rgba(205, 145, 115, 0.15);
+  --label-clay-border: rgba(205, 145, 115, 0.35);
+
+  /* Shadows & Elevation */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.5);
+  --vault-glow: 0 0 0 1px rgba(230, 184, 122, 0.28), 0 8px 28px rgba(230, 184, 122, 0.09);
+
+  /* Typography */
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Modular scale 1.200 */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.2rem;
+  --text-lg: 1.44rem;
+  --text-xl: 1.728rem;
+  --text-2xl: 2.074rem;
+
+  /* Radii & Spacing */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 360ms;
+
+  /* Layout */
+  --nav-height: 68px;
+  --touch-min: 44px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #F7F5F0;
+    --surface: #FFFFFF;
+    --surface-2: #EFEBE3;
+    --border: #E0DACE;
+    --text: #1A1D23;
+    --text-muted: #5A6270;
+    --accent: #4F5BD5;
+    --accent-strong: #3B46B8;
+    --accent-warm: #B7791F;
+    --success: #248255;
+    --danger: #C93535;
+
+    --label-sage: rgba(36, 130, 85, 0.10);
+    --label-sage-border: rgba(36, 130, 85, 0.30);
+    --label-slate: rgba(90, 98, 112, 0.10);
+    --label-slate-border: rgba(90, 98, 112, 0.28);
+    --label-amber: rgba(183, 121, 31, 0.11);
+    --label-amber-border: rgba(183, 121, 31, 0.30);
+    --label-rose: rgba(186, 68, 92, 0.10);
+    --label-rose-border: rgba(186, 68, 92, 0.28);
+    --label-mist: rgba(79, 91, 213, 0.10);
+    --label-mist-border: rgba(79, 91, 213, 0.28);
+    --label-clay: rgba(164, 98, 66, 0.11);
+    --label-clay-border: rgba(164, 98, 66, 0.30);
+
+    --shadow-sm: 0 2px 8px rgba(26, 29, 35, 0.06);
+    --shadow-md: 0 8px 24px rgba(26, 29, 35, 0.10);
+    --shadow-lg: 0 18px 44px rgba(26, 29, 35, 0.14);
+    --vault-glow: 0 0 0 1px rgba(183, 121, 31, 0.32), 0 8px 24px rgba(183, 121, 31, 0.10);
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F7F5F0;
+  --surface: #FFFFFF;
+  --surface-2: #EFEBE3;
+  --border: #E0DACE;
+  --text: #1A1D23;
+  --text-muted: #5A6270;
+  --accent: #4F5BD5;
+  --accent-strong: #3B46B8;
+  --accent-warm: #B7791F;
+  --success: #248255;
+  --danger: #C93535;
+
+  --label-sage: rgba(36, 130, 85, 0.10);
+  --label-sage-border: rgba(36, 130, 85, 0.30);
+  --label-slate: rgba(90, 98, 112, 0.10);
+  --label-slate-border: rgba(90, 98, 112, 0.28);
+  --label-amber: rgba(183, 121, 31, 0.11);
+  --label-amber-border: rgba(183, 121, 31, 0.30);
+  --label-rose: rgba(186, 68, 92, 0.10);
+  --label-rose-border: rgba(186, 68, 92, 0.28);
+  --label-mist: rgba(79, 91, 213, 0.10);
+  --label-mist-border: rgba(79, 91, 213, 0.28);
+  --label-clay: rgba(164, 98, 66, 0.11);
+  --label-clay-border: rgba(164, 98, 66, 0.30);
+
+  --shadow-sm: 0 2px 8px rgba(26, 29, 35, 0.06);
+  --shadow-md: 0 8px 24px rgba(26, 29, 35, 0.10);
+  --shadow-lg: 0 18px 44px rgba(26, 29, 35, 0.14);
+  --vault-glow: 0 0 0 1px rgba(183, 121, 31, 0.32), 0 8px 24px rgba(183, 121, 31, 0.10);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}

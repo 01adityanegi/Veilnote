@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="roadsky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14141F"/>
+      <stop offset="65%" stop-color="#2D233E"/>
+      <stop offset="100%" stop-color="#C86D51"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#roadsky)"/>
+  <rect y="310" width="800" height="140" fill="#111318"/>
+  <line x1="0" y1="310" x2="800" y2="310" stroke="#E6B87A" stroke-width="2" opacity="0.5"/>
+  <!-- Sleek coupe silhouette -->
+  <path d="M160 310 L215 260 L330 225 L495 225 L595 262 L645 275 L650 310 Z" fill="#1E2530" stroke="#7C8CFF" stroke-width="3"/>
+  <path d="M275 258 L338 234 L478 234 L540 258 Z" fill="#0E1116"/>
+  <circle cx="265" cy="312" r="34" fill="#0E1116" stroke="#E8ECF1" stroke-width="5"/>
+  <circle cx="555" cy="312" r="34" fill="#0E1116" stroke="#E8ECF1" stroke-width="5"/>
+  <rect x="618" y="276" width="26" height="8" rx="4" fill="#E6B87A"/>
+  <rect x="166" y="278" width="22" height="7" rx="3" fill="#FF6B6B"/>
+</svg>

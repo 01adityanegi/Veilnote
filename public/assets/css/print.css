@@ -1,0 +1,34 @@
+/* Veilnote Print Stylesheet for PDF Export */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #111111 !important;
+  }
+
+  .app-header,
+  .bottom-nav,
+  .fab-container,
+  .editor-topbar,
+  .editor-toolbar,
+  .floating-toolbar,
+  .toast-container,
+  .sheet-backdrop {
+    display: none !important;
+  }
+
+  .editor-view {
+    position: static !important;
+    background: #FFFFFF !important;
+  }
+
+  .editor-scroll {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .note-card {
+    box-shadow: none !important;
+    border: 1px solid #CCCCCC !important;
+    background: #FFFFFF !important;
+  }
+}

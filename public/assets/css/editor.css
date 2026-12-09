@@ -1,0 +1,224 @@
+/* Veilnote Custom Rich Text Editor & Floating Selection Toolbar */
+
+.editor-view {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+}
+
+.editor-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.editor-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.save-indicator {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-right: 6px;
+}
+
+.editor-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px 96px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.editor-title {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+  margin-bottom: 10px;
+  outline: none;
+}
+
+.editor-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.editor-tag-input {
+  border: none;
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  min-width: 90px;
+  outline: none;
+}
+
+.editor-surface {
+  min-height: 48dvh;
+  outline: none;
+  font-size: var(--text-base);
+  line-height: 1.65;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.editor-surface:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.editor-surface h2 {
+  font-size: var(--text-lg);
+  margin: 18px 0 8px;
+}
+
+.editor-surface h3 {
+  font-size: var(--text-md);
+  margin: 14px 0 6px;
+}
+
+.editor-surface blockquote {
+  margin: 12px 0;
+  padding: 6px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.editor-surface pre {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.editor-surface code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--surface-2);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+.editor-surface pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.editor-surface hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 18px 0;
+}
+
+.editor-surface img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  margin: 10px 0;
+  display: block;
+}
+
+.editor-surface .vn-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.editor-surface .vn-checklist-item input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 3px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.editor-surface .vn-checklist-item[data-done="true"] .vn-check-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+/* Sticky Bottom Formatting Toolbar */
+.editor-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: env(safe-area-inset-bottom);
+  transform: translateX(-50%);
+  width: min(720px, 100%);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  z-index: 48;
+}
+
+.editor-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-toolbar button {
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+
+.editor-toolbar button:hover,
+.editor-toolbar button.is-active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Floating Selection Toolbar (positioned via visualViewport) */
+.floating-toolbar {
+  position: fixed;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-lg);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.floating-toolbar button {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  padding: 0 8px;
+}
+
+.floating-toolbar button:hover {
+  background: var(--surface);
+}

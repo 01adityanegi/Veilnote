@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice">
+  <rect width="800" height="450" fill="#111622"/>
+  <g stroke="#2A3340" stroke-width="1">
+    <line x1="0" y1="90" x2="800" y2="90"/><line x1="0" y1="180" x2="800" y2="180"/>
+    <line x1="0" y1="270" x2="800" y2="270"/><line x1="0" y1="360" x2="800" y2="360"/>
+    <line x1="160" y1="0" x2="160" y2="450"/><line x1="320" y1="0" x2="320" y2="450"/>
+    <line x1="480" y1="0" x2="480" y2="450"/><line x1="640" y1="0" x2="640" y2="450"/>
+  </g>
+  <circle cx="240" cy="180" r="34" fill="#1E2530" stroke="#7C8CFF" stroke-width="3"/>
+  <circle cx="440" cy="135" r="28" fill="#1E2530" stroke="#4CC38A" stroke-width="3"/>
+  <circle cx="560" cy="270" r="38" fill="#1E2530" stroke="#E6B87A" stroke-width="3"/>
+  <circle cx="290" cy="310" r="24" fill="#1E2530" stroke="#E8ECF1" stroke-width="3"/>
+  <line x1="272" y1="172" x2="412" y2="142" stroke="#7C8CFF" stroke-width="2.5"/>
+  <line x1="462" y1="154" x2="536" y2="240" stroke="#4CC38A" stroke-width="2.5"/>
+  <line x1="256" y1="210" x2="280" y2="288" stroke="#E8ECF1" stroke-width="2"/>
+  <line x1="314" y1="305" x2="522" y2="275" stroke="#E6B87A" stroke-width="2.5"/>
+</svg>
