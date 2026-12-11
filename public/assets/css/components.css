@@ -98,15 +98,29 @@
   color: #FFFFFF;
 }
 
-/* Masonry Notes Grid */
+/* Masonry Notes Grid (Mobile-first 2 cols, responsive 3-4 cols on tablet/desktop) */
 .notes-masonry {
   column-count: 2;
   column-gap: 12px;
 }
 
-@media (max-width: 340px) {
+@media (max-width: 350px) {
   .notes-masonry {
     column-count: 1;
+  }
+}
+
+@media (min-width: 720px) {
+  .notes-masonry {
+    column-count: 3;
+    column-gap: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .notes-masonry {
+    column-count: 4;
+    column-gap: 16px;
   }
 }
 
@@ -114,12 +128,15 @@
   break-inside: avoid;
   margin-bottom: 12px;
   padding: 14px;
-  border-radius: var(--radius-card);
+  border-radius: 18px;
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out), opacity var(--dur-base) var(--ease-out);
   user-select: none;
 }
@@ -155,6 +172,16 @@
 .note-card[data-color="rose"] { background: var(--label-rose); border-color: var(--label-rose-border); }
 .note-card[data-color="mist"] { background: var(--label-mist); border-color: var(--label-mist-border); }
 .note-card[data-color="clay"] { background: var(--label-clay); border-color: var(--label-clay-border); }
+.note-card[data-color="lavender"] { background: var(--label-lavender); border-color: var(--label-lavender-border); }
+.note-card[data-color="teal"] { background: var(--label-teal); border-color: var(--label-teal-border); }
+.note-card[data-color="coral"] { background: var(--label-coral); border-color: var(--label-coral-border); }
+.note-card[data-color="butter"] { background: var(--label-butter); border-color: var(--label-butter-border); }
+.note-card[data-color="indigo"] { background: var(--label-indigo); border-color: var(--label-indigo-border); }
+.note-card[data-color="mint"] { background: var(--label-mint); border-color: var(--label-mint-border); }
+.note-card[data-color="pure-dark"] { background: var(--label-pure-dark); border-color: var(--label-pure-dark-border); color: #E8ECF1; }
+.note-card[data-color="pure-red"] { background: var(--label-pure-red); border-color: var(--label-pure-red-border); color: #FFFFFF; }
+.note-card[data-color="pure-red"] .note-card-excerpt,
+.note-card[data-color="pure-red"] .note-card-meta { color: rgba(255, 255, 255, 0.85); }
 
 .note-card-header {
   display: flex;
@@ -191,26 +218,43 @@
 .note-card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 10px;
+  gap: 5px;
 }
 
 .note-tag {
   font-size: 0.6875rem;
-  padding: 2px 8px;
+  font-weight: 500;
+  padding: 2px 9px;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
-  color: var(--text-muted);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 90%, transparent);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
 }
 
 .note-card-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 10px;
-  font-size: 0.6875rem;
+  margin-top: 4px;
+  font-size: 0.7rem;
   color: var(--text-muted);
+}
+
+.note-edit-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.note-edit-badge .icon {
+  width: 14px;
+  height: 14px;
 }
 
 /* Selection Action Bar */
@@ -566,6 +610,9 @@
 }
 
 .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 40px;
   padding: 8px 12px;
   border-radius: var(--radius-md);
@@ -624,6 +671,25 @@
 .color-dot[data-color="rose"] { background: #EB8094; }
 .color-dot[data-color="mist"] { background: #7C8CFF; }
 .color-dot[data-color="clay"] { background: #CD9173; }
+.color-dot[data-color="lavender"] { background: #B48EEB; }
+.color-dot[data-color="teal"] { background: #38BDB8; }
+.color-dot[data-color="coral"] { background: #FF7F6B; }
+.color-dot[data-color="butter"] { background: #F5D061; }
+.color-dot[data-color="indigo"] { background: #6366F1; }
+.color-dot[data-color="mint"] { background: #6EE7B7; }
+.color-dot[data-color="pure-dark"] { background: #07090C; }
+.color-dot[data-color="pure-red"] { background: #D92D20; }
+
+.color-custom-input {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+}
 
 .color-dot.is-active {
   border-color: var(--text);
@@ -632,15 +698,10 @@
 }
 
 /* Note Cover Image (Masonry Card) */
-.note-card.has-cover {
-  padding-top: 0;
-  overflow: hidden;
-}
-
 .note-card-cover {
-  width: calc(100% + 28px);
-  margin: 0 -14px 12px -14px;
-  height: 112px;
+  width: 100%;
+  height: 118px;
+  border-radius: 12px;
   object-fit: cover;
   display: block;
 }

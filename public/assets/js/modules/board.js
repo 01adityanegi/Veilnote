@@ -17,9 +17,9 @@ let activeLayerIndex = 0;
 let undoHistory = [];
 let undoIndex = -1;
 
-let panX = -400;
-let panY = -500;
-let zoom = 0.75;
+let panX = 0;
+let panY = 0;
+let zoom = 1;
 
 let activeBrush = 'pen';
 let prevDrawBrush = 'pen';
@@ -55,16 +55,17 @@ export async function renderBoardScreen(container) {
         <div class="board-pill">
           <button type="button" id="bd-undo" aria-label="Undo (hold for history)">${iconSvg('undo-2')}</button>
           <button type="button" id="bd-redo" aria-label="Redo">${iconSvg('redo-2')}</button>
-          <span id="bd-zoom-label" class="font-mono" style="min-width:38px;text-align:center;">${Math.round(zoom * 100)}%</span>
+          <span id="bd-zoom-label" class="font-mono" style="min-width:34px;text-align:center;">${Math.round(zoom * 100)}%</span>
           <button type="button" id="bd-save-img" aria-label="Save picture to device">${iconSvg('download')}</button>
-          <button type="button" id="bd-fit" aria-label="Fit canvas">${iconSvg('maximize-2')}</button>
+          <button type="button" id="bd-fit" aria-label="Fullscreen / Fit canvas">${iconSvg('maximize-2')}</button>
           <button type="button" id="bd-more" aria-label="Board options">${iconSvg('more-vertical')}</button>
         </div>
       </div>
 
-      <div class="board-canvas-wrap" id="bd-canvas-wrap">
+      <div class="board-canvas-wrap" id="bd-canvas-wrap" data-paper="${escapeHtml(currentBoard.paper_style || 'white')}">
         <div class="board-paper" id="bd-paper" data-paper="${escapeHtml(currentBoard.paper_style || 'white')}">
-          <canvas id="bd-canvas" class="board-canvas" width="2400" height="3200"></canvas>
+          <canvas id="bd-canvas" class="board-canvas" width="1400" height="1800"></canvas>
+          <canvas id="bd-live-canvas" class="board-canvas" width="1400" height="1800"></canvas>
         </div>
       </div>
 
@@ -110,16 +111,26 @@ export async function renderBoardScreen(container) {
   const paperEl = document.getElementById('bd-paper');
   const canvas = document.getElementById('bd-canvas');
   const ctx = canvas.getContext('2d');
+  const liveCanvas = document.getElementById('bd-live-canvas');
+  const liveCtx = liveCanvas.getContext('2d');
   const scratchCanvas = document.createElement('canvas');
   scratchCanvas.width = canvas.width;
   scratchCanvas.height = canvas.height;
   const scratchCtx = scratchCanvas.getContext('2d');
 
   const wrapEl = document.getElementById('bd-canvas-wrap');
-  if (wrapEl) {
-    panX = (wrapEl.clientWidth - 2400 * zoom) / 2;
-    panY = (wrapEl.clientHeight - 3200 * zoom) / 2;
-  }
+  const centerPaper = () => {
+    const w = wrapEl?.clientWidth || 360;
+    const h = wrapEl?.clientHeight || 520;
+    zoom = 1;
+    panX = Math.round((w - canvas.width * zoom) / 2);
+    panY = Math.round((h - canvas.height * zoom) / 2);
+  };
+  centerPaper();
+  requestAnimationFrame(() => {
+    centerPaper();
+    applyTransform();
+  });
 
   const applyTransform = () => {
     paperEl.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`;
@@ -198,9 +209,7 @@ export async function renderBoardScreen(container) {
 
       const now = Date.now();
       if (now - lastTapTime < 280 && e.pointerType !== 'pen') {
-        zoom = 0.75;
-        panX = (wrapEl.clientWidth - 2400 * zoom) / 2;
-        panY = (wrapEl.clientHeight - 3200 * zoom) / 2;
+        centerPaper();
         applyTransform();
         lastTapTime = 0;
         return;
@@ -307,14 +316,23 @@ export async function renderBoardScreen(container) {
     }
 
     if (drawingStroke) {
-      drawingStroke.points.push({ x: pt.x, y: pt.y, p: e.pressure || 0.5, tx: e.tiltX || 0, ty: e.tiltY || 0, t: Date.now() });
-      requestAnimationFrame(() => {
-        if (!drawingStroke) return;
-        redrawAll({
-          ...drawingStroke,
-          points: stabilizePoints(drawingStroke.points, activeStabilizer),
-        });
-      });
+      const pts = drawingStroke.points;
+      const prevPt = pts[pts.length - 1];
+      const nextPt = { x: pt.x, y: pt.y, p: e.pressure || 0.5, tx: e.tiltX || 0, ty: e.tiltY || 0, t: Date.now() };
+      pts.push(nextPt);
+
+      // Fast O(1) incremental live stroke segment draw (zero lag!)
+      liveCtx.save();
+      liveCtx.lineCap = 'round';
+      liveCtx.lineJoin = 'round';
+      liveCtx.strokeStyle = drawingStroke.brush === 'eraser_pixel' ? '#FFFFFF' : drawingStroke.color;
+      liveCtx.globalAlpha = drawingStroke.brush === 'highlighter' ? 0.35 : drawingStroke.opacity;
+      liveCtx.lineWidth = Math.max(1, drawingStroke.size * (drawingStroke.brush === 'pen' ? 0.55 + nextPt.p * 0.9 : 1));
+      liveCtx.beginPath();
+      liveCtx.moveTo(prevPt.x, prevPt.y);
+      liveCtx.lineTo(nextPt.x, nextPt.y);
+      liveCtx.stroke();
+      liveCtx.restore();
     }
   });
 
@@ -332,6 +350,7 @@ export async function renderBoardScreen(container) {
     }
 
     if (drawingStroke) {
+      liveCtx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
       drawingStroke.points = stabilizePoints(drawingStroke.points, activeStabilizer);
       getActiveLayer().strokes.push(drawingStroke);
       pushUndoSnapshot();
@@ -415,11 +434,19 @@ export async function renderBoardScreen(container) {
   undoBtn?.addEventListener('click', () => { if (!undoHeld) performUndo(redrawAll); });
   document.getElementById('bd-redo')?.addEventListener('click', () => performRedo(redrawAll));
 
-  document.getElementById('bd-fit')?.addEventListener('click', () => {
-    zoom = 0.75;
-    panX = (wrapEl.clientWidth - 2400 * zoom) / 2;
-    panY = (wrapEl.clientHeight - 3200 * zoom) / 2;
-    applyTransform();
+  document.getElementById('bd-fit')?.addEventListener('click', async () => {
+    const ws = document.getElementById('board-workspace');
+    const enteringFs = !ws.classList.contains('is-fullscreen');
+    ws.classList.toggle('is-fullscreen', enteringFs);
+    if (enteringFs && screen.orientation?.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    } else if (!enteringFs && screen.orientation?.unlock) {
+      try { screen.orientation.unlock(); } catch {}
+    }
+    requestAnimationFrame(() => {
+      centerPaper();
+      applyTransform();
+    });
   });
 
   // Save picture directly to device (PNG + Web Share for mobile Photos/Gallery)
@@ -494,6 +521,7 @@ export async function renderBoardScreen(container) {
       b.addEventListener('click', async () => {
         currentBoard.paper_style = b.dataset.paperOpt;
         paperEl.setAttribute('data-paper', currentBoard.paper_style);
+        wrapEl.setAttribute('data-paper', currentBoard.paper_style);
         await saveCurrentBoard();
         closeBottomSheet();
         showToast(`Paper: ${currentBoard.paper_style}`);
@@ -797,7 +825,7 @@ function exportBoardSvg(board) {
       paths += `<path d="${d}" fill="none" stroke="${escapeHtml(s.color || '#111827')}" stroke-width="${s.size || 4}" stroke-linecap="round" stroke-linejoin="round" opacity="${(s.opacity ?? 1) * (layer.opacity ?? 1)}"/>`;
     }
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="3200" viewBox="0 0 2400 3200">${bg !== 'none' ? `<rect width="2400" height="3200" fill="${bg}"/>` : ''}${paths}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1800" viewBox="0 0 1400 1800">${bg !== 'none' ? `<rect width="1400" height="1800" fill="${bg}"/>` : ''}${paths}</svg>`;
   const slug = (board.title || 'veilnote-board').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   downloadBlob(`${slug}.svg`, new Blob([svg], { type: 'image/svg+xml' }));
   showToast('Exported SVG');

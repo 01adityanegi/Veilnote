@@ -26,6 +26,7 @@ require_once __DIR__ . '/../app/Controllers/ReminderController.php';
 require_once __DIR__ . '/../app/Controllers/HabitController.php';
 require_once __DIR__ . '/../app/Controllers/VaultController.php';
 require_once __DIR__ . '/../app/Controllers/BoardController.php';
+require_once __DIR__ . '/../app/Controllers/SocialController.php';
 require_once __DIR__ . '/../app/Controllers/PushController.php';
 require_once __DIR__ . '/../app/Controllers/SyncController.php';
 
@@ -188,6 +189,20 @@ try {
         if ($method === 'DELETE') {
             BoardController::destroy($pdo, $userId, $m[1]);
         }
+    }
+
+    // Social, Points & Shared Notes
+    if ($route === '/social/overview' && $method === 'GET') {
+        SocialController::overview($pdo, $userId);
+    }
+    if ($route === '/social/points' && $method === 'POST') {
+        SocialController::awardPoints($pdo, $userId);
+    }
+    if ($route === '/social/friends' && $method === 'POST') {
+        SocialController::addFriend($pdo, $userId);
+    }
+    if ($route === '/social/share' && $method === 'POST') {
+        SocialController::shareNote($pdo, $userId);
     }
 
     jsonError('NOT_FOUND', 'Endpoint not found.', 404);

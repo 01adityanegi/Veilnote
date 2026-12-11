@@ -2,7 +2,7 @@
  * Veilnote 4-Layer Reminder Engine, Web Audio Tones & Bottom Sheet Creator
  */
 
-import { idbGetAll, idbPut, idbDelete, getSetting, uuid } from '../core/idb.js';
+import { idbGetAll, idbPut, idbDelete, getSetting, setSetting, uuid } from '../core/idb.js';
 import { enqueueChange } from '../core/sync.js';
 import { iconSvg } from '../ui/icons.js';
 import { openBottomSheet, closeBottomSheet, showToast, escapeHtml } from '../ui/components.js';
@@ -16,8 +16,38 @@ export const REMINDER_SOUNDS = [
   { id: 'ripple', label: 'Ripple' },
   { id: 'solstice', label: 'Solstice' },
   { id: 'warmth', label: 'Warmth' },
+  { id: 'alert_pulse', label: 'Alert Pulse (Loud)' },
+  { id: 'alert_siren', label: 'Alert Siren (Loud)' },
+  { id: 'alert_loud', label: 'Alert Chime (Loud)' },
   { id: 'silent', label: 'Silent' },
 ];
+
+export async function getAllAvailableSounds() {
+  const custom = await getSetting('customSounds', []);
+  return [...REMINDER_SOUNDS, ...custom];
+}
+
+export async function saveCustomSoundFile(file) {
+  if (!file) throw new Error('No audio file selected');
+  if (file.size > 1500000) {
+    throw new Error('Audio file must be under 1.5 MB');
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const custom = await getSetting('customSounds', []);
+  const entry = {
+    id: `custom:${uuid()}`,
+    label: `Custom: ${file.name.replace(/\.[^.]+$/, '').slice(0, 22)}`,
+    dataUrl,
+  };
+  custom.push(entry);
+  await setSetting('customSounds', custom);
+  return entry;
+}
 
 let schedulerTimer = null;
 let openTargetCallback = null;
@@ -25,8 +55,15 @@ let openTargetCallback = null;
 export async function playReminderTone(soundId = 'chime') {
   if (!soundId || soundId === 'silent') return;
   try {
-    const audio = new Audio(`/assets/sounds/${soundId}.wav`);
-    audio.volume = 0.75;
+    let src = `/assets/sounds/${soundId}.wav`;
+    if (soundId.startsWith('custom:')) {
+      const custom = await getSetting('customSounds', []);
+      const found = custom.find((c) => c.id === soundId);
+      if (!found?.dataUrl) return;
+      src = found.dataUrl;
+    }
+    const audio = new Audio(src);
+    audio.volume = soundId.startsWith('alert_') || soundId.startsWith('custom:') ? 1.0 : 0.78;
     await audio.play();
   } catch {
     // Web Audio API fallback
@@ -120,23 +157,61 @@ export async function fireReminder(r, quiet = false) {
     }
   }
 
-  // Layer 2: System notification via Service Worker if permitted
-  if (!quiet && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification('Veilnote', {
-        body: bodyText,
-        icon: '/assets/icons/icon-192.svg',
-        tag: `veilnote-rem-${r.id}`,
-        vibrate: r.vibrate ? [120, 60, 120] : undefined,
-        data: { reminderId: r.id, targetType: isVault ? 'vault' : r.target_type, targetId: isVault ? null : r.target_id },
-        actions: [
-          { action: 'done', title: 'Done' },
-          { action: 'snooze', title: 'Snooze 10m' },
-        ],
-      });
-    } catch {
-      // Fallback to in-app banner below
+  // Layer 2: System notification (Service Worker with direct Notification API fallback)
+  if (!quiet && 'Notification' in window && Notification.permission === 'granted') {
+    let shown = false;
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((res) => setTimeout(() => res(null), 1200)),
+        ]);
+        if (reg && typeof reg.showNotification === 'function') {
+          try {
+            await reg.showNotification('Veilnote', {
+              body: bodyText,
+              icon: '/assets/icons/icon-192.svg',
+              tag: `veilnote-rem-${r.id}`,
+              vibrate: r.vibrate ? [120, 60, 120] : undefined,
+              data: { reminderId: r.id, targetType: isVault ? 'vault' : r.target_type, targetId: isVault ? null : r.target_id },
+              actions: [
+                { action: 'done', title: 'Done' },
+                { action: 'snooze', title: 'Snooze 10m' },
+              ],
+            });
+            shown = true;
+          } catch {
+            // Some browsers reject 'actions' on showNotification; retry without actions
+            await reg.showNotification('Veilnote', {
+              body: bodyText,
+              icon: '/assets/icons/icon-192.svg',
+              tag: `veilnote-rem-${r.id}`,
+            });
+            shown = true;
+          }
+        }
+      } catch {
+        // Fallback to direct Notification constructor below
+      }
+    }
+
+    if (!shown) {
+      try {
+        const notif = new Notification('Veilnote', {
+          body: bodyText,
+          icon: '/assets/icons/icon-192.svg',
+          tag: `veilnote-rem-${r.id}`,
+        });
+        notif.onclick = () => {
+          window.focus();
+          if (!isVault && openTargetCallback) {
+            openTargetCallback(r.target_type, r.target_id);
+          }
+          notif.close();
+        };
+      } catch {
+        // Ignored if browser requires SW-only notifications
+      }
     }
   }
 
@@ -202,6 +277,7 @@ function showInAppReminderBanner(reminder, bodyText) {
 
 export async function openReminderSheet({ targetType = 'note', targetId, vaultId = null, defaultMessage = '', onSaved = null }) {
   const defaultSound = await getSetting('defaultSound', 'chime');
+  const sounds = await getAllAvailableSounds();
   const nowPlus10 = new Date(Date.now() + 10 * 60000);
   const localIso = new Date(nowPlus10.getTime() - nowPlus10.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
@@ -234,11 +310,17 @@ export async function openReminderSheet({ targetType = 'note', targetId, vaultId
         <label class="field-label" for="rem-sound">Sound</label>
         <div style="display:flex;gap:6px;">
           <select id="rem-sound" class="text-input" style="flex:1;">
-            ${REMINDER_SOUNDS.map((s) => `<option value="${s.id}" ${s.id === defaultSound ? 'selected' : ''}>${s.label}</option>`).join('')}
+            ${sounds.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === defaultSound ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
           <button type="button" id="rem-preview-sound" class="btn-secondary" aria-label="Preview sound">${iconSvg('bell')}</button>
         </div>
       </div>
+    </div>
+    <div style="margin-bottom:10px;">
+      <label class="btn-secondary" style="cursor:pointer;display:inline-flex;">
+        ${iconSvg('plus')}<span>Add sound from device</span>
+        <input type="file" id="rem-upload-sound" accept="audio/*" class="hidden">
+      </label>
     </div>
     <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;margin-bottom:14px;">
       <input type="checkbox" id="rem-vibrate" checked style="width:18px;height:18px;accent-color:var(--accent);">
@@ -264,6 +346,23 @@ export async function openReminderSheet({ targetType = 'note', targetId, vaultId
 
   wrap.querySelector('#rem-preview-sound').addEventListener('click', () => {
     playReminderTone(wrap.querySelector('#rem-sound').value);
+  });
+
+  wrap.querySelector('#rem-upload-sound')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const entry = await saveCustomSoundFile(file);
+      const sel = wrap.querySelector('#rem-sound');
+      const opt = document.createElement('option');
+      opt.value = entry.id;
+      opt.textContent = entry.label;
+      opt.selected = true;
+      sel.appendChild(opt);
+      showToast(`Added "${entry.label}"`);
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   wrap.querySelector('#rem-save').addEventListener('click', async () => {
@@ -298,6 +397,12 @@ export async function openReminderSheet({ targetType = 'note', targetId, vaultId
 
     await idbPut('reminders', reminder);
     await enqueueChange('reminder', reminder.id, 'create', reminder);
+
+    // Exact foreground timer so reminder fires on the exact second
+    const delayMs = Math.max(0, new Date(remindAtIso).getTime() - Date.now());
+    if (delayMs <= 86400000) {
+      setTimeout(() => checkDueReminders(), delayMs + 50);
+    }
 
     // Layer 2: Notification Triggers API when supported
     if ('Notification' in window && Notification.permission === 'granted' && 'showTrigger' in Notification.prototype && typeof TimestampTrigger !== 'undefined' && 'serviceWorker' in navigator) {

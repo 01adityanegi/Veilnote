@@ -53,6 +53,22 @@
   --label-mist-border: rgba(124, 140, 255, 0.34);
   --label-clay: rgba(205, 145, 115, 0.15);
   --label-clay-border: rgba(205, 145, 115, 0.35);
+  --label-lavender: rgba(180, 142, 235, 0.15);
+  --label-lavender-border: rgba(180, 142, 235, 0.36);
+  --label-teal: rgba(56, 189, 184, 0.14);
+  --label-teal-border: rgba(56, 189, 184, 0.35);
+  --label-coral: rgba(255, 127, 107, 0.15);
+  --label-coral-border: rgba(255, 127, 107, 0.36);
+  --label-butter: rgba(245, 208, 97, 0.14);
+  --label-butter-border: rgba(245, 208, 97, 0.35);
+  --label-indigo: rgba(99, 102, 241, 0.16);
+  --label-indigo-border: rgba(99, 102, 241, 0.38);
+  --label-mint: rgba(110, 231, 183, 0.14);
+  --label-mint-border: rgba(110, 231, 183, 0.34);
+  --label-pure-dark: #07090C;
+  --label-pure-dark-border: #2A3340;
+  --label-pure-red: #D92D20;
+  --label-pure-red-border: #F04438;
 
   /* Shadows & Elevation */
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);

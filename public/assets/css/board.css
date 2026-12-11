@@ -4,7 +4,7 @@
   position: relative;
   width: 100%;
   height: calc(100dvh - 180px);
-  min-height: 460px;
+  min-height: 440px;
   border-radius: var(--radius-card);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -13,16 +13,34 @@
   user-select: none;
 }
 
+.board-workspace.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  height: 100dvh;
+  border-radius: 0;
+  border: none;
+  padding-top: env(safe-area-inset-top);
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .board-workspace {
+    height: calc(100dvh - 110px);
+    min-height: 260px;
+  }
+}
+
 .board-topbar {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: 8px;
+  left: 8px;
+  right: 8px;
   z-index: 15;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -33,9 +51,10 @@
 .board-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  min-height: 38px;
+  gap: 2px;
+  padding: 3px 6px;
+  min-height: 36px;
+  max-width: 100%;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(10px);
@@ -47,9 +66,19 @@
 }
 
 .board-pill button {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 4px;
   border-radius: var(--radius-pill);
+}
+
+@media (max-width: 440px) {
+  #bd-zoom-label {
+    display: none;
+  }
+  #bd-title-label {
+    max-width: 68px !important;
+  }
 }
 
 .board-canvas-wrap {
@@ -57,18 +86,21 @@
   inset: 0;
   overflow: hidden;
   touch-action: none;
+  background-color: #FFFFFF;
 }
+
+.board-canvas-wrap[data-paper="cream"] { background-color: #FBF6E9; }
+.board-canvas-wrap[data-paper="chalkboard"] { background-color: #14181F; }
 
 /* Pure white paper in BOTH dark & light themes by default */
 .board-paper {
   position: absolute;
   top: 0;
   left: 0;
-  width: 2400px;
-  height: 3200px;
+  width: 1400px;
+  height: 1800px;
   transform-origin: 0 0;
   background-color: #FFFFFF;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
 }
 
 .board-paper[data-paper="cream"] {

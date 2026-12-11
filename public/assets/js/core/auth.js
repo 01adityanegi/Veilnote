@@ -2,7 +2,7 @@
  * Veilnote Auth Client, Offline PBKDF2 Verifier & Password Strength Helper
  */
 
-import { idbGet, idbPut } from './idb.js';
+import { idbGet, idbPut, getSetting, setSetting, uuid } from './idb.js';
 
 const OFFLINE_PBKDF2_ITERS = 600000;
 
@@ -91,6 +91,16 @@ export function getCurrentUser() {
 
 export async function apiFetch(url, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !csrfToken && url !== '/api/auth/csrf') {
+    try {
+      const csrfRes = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+      const csrfData = await csrfRes.json().catch(() => null);
+      if (csrfData?.csrf_token) csrfToken = csrfData.csrf_token;
+    } catch {
+      // Ignore if offline
+    }
+  }
+
   const headers = new Headers(options.headers || {});
   if (!headers.has('Content-Type') && options.body && typeof options.body === 'string') {
     headers.set('Content-Type', 'application/json');
@@ -106,7 +116,7 @@ export async function apiFetch(url, options = {}) {
     headers,
   });
 
-  const data = await res.json().catch(() => ({ ok: false, error: { message: 'Invalid server response' } }));
+  const data = await res.json().catch(() => ({ ok: false, error: { code: 'NON_JSON', message: 'Backend API unavailable on static host.' } }));
   if (data.csrf_token) {
     csrfToken = data.csrf_token;
   }
@@ -123,16 +133,34 @@ export async function apiFetch(url, options = {}) {
 export async function checkSession() {
   try {
     const data = await apiFetch('/api/auth/me');
-    currentUser = data.authenticated ? data.user : null;
-    return { online: true, user: currentUser };
+    if (data.authenticated && data.user) {
+      currentUser = data.user;
+      return { online: true, user: currentUser };
+    }
   } catch {
-    return { online: false, user: currentUser };
+    // Offline or static host
   }
+
+  const savedEmail = await getSetting('lastLocalUserEmail', null);
+  if (savedEmail) {
+    const rec = await idbGet('offline_auth', savedEmail);
+    if (rec?.user) {
+      currentUser = rec.user;
+      return { online: navigator.onLine, user: currentUser };
+    }
+  }
+  currentUser = null;
+  return { online: navigator.onLine, user: null };
 }
 
 export async function login(email, password, remember) {
+  const isStaticOrOffline = (err) =>
+    err.code === 'LOCAL_PREVIEW' || err.code === 'NON_JSON' || err.status === 404 || err.status === 405 || !err.status;
+
   if (!navigator.onLine) {
-    return verifyOfflineLogin(email, password);
+    const u = await verifyOfflineLogin(email, password);
+    if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
+    return u;
   }
   try {
     const data = await apiFetch('/api/auth/login', {
@@ -141,30 +169,49 @@ export async function login(email, password, remember) {
     });
     currentUser = data.user;
     await storeOfflineVerifier(email, password, data.user);
+    if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
     return data.user;
   } catch (err) {
-    if (!err.status) {
-      return verifyOfflineLogin(email, password);
+    if (isStaticOrOffline(err)) {
+      const u = await verifyOfflineLogin(email, password);
+      if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
+      return u;
     }
     throw err;
   }
 }
 
 export async function register(email, password, remember) {
-  const data = await apiFetch('/api/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ email, password, remember }),
-  });
-  currentUser = data.user;
-  await storeOfflineVerifier(email, password, data.user);
-  return data.user;
+  try {
+    const data = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, remember }),
+    });
+    currentUser = data.user;
+    await storeOfflineVerifier(email, password, data.user);
+    if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
+    return data.user;
+  } catch (err) {
+    // Graceful local-account fallback when hosted on static-only Vercel without PHP/MySQL
+    if (err.code === 'LOCAL_PREVIEW' || err.code === 'NON_JSON' || err.status === 404 || err.status === 405 || !err.status) {
+      const localUser = { id: uuid(), email: email.toLowerCase(), localOnly: true };
+      currentUser = localUser;
+      await storeOfflineVerifier(email, password, localUser);
+      if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
+      return localUser;
+    }
+    throw err;
+  }
 }
 
 export async function logout() {
   try {
     await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
+  } catch {
+    // Ignore on static host
   } finally {
     currentUser = null;
+    await setSetting('lastLocalUserEmail', null);
   }
 }
 

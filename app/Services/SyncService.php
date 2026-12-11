@@ -23,16 +23,33 @@ final class SyncService
                 $payload = is_array($change['payload'] ?? null) ? $change['payload'] : [];
                 $entityId = (string) ($change['entity_id'] ?? ($payload['id'] ?? ''));
 
-                if ($entityId === '' || $entityType !== 'note') {
-                    // Additional entity types (task, reminder, habit, vault) will be wired in Phases 3-5
+                if ($entityId === '') {
                     continue;
                 }
 
-                $result = self::syncNote($pdo, $userId, $entityId, $action, $payload);
-                if ($result['status'] === 'conflict') {
-                    $conflicts[] = $result;
-                } else {
-                    $applied[] = $result;
+                if ($entityType === 'note') {
+                    $result = self::syncNote($pdo, $userId, $entityId, $action, $payload);
+                    if ($result['status'] === 'conflict') $conflicts[] = $result;
+                    else $applied[] = $result;
+                } elseif ($entityType === 'task' && class_exists('Task')) {
+                    $payload['id'] = $entityId;
+                    $rec = $action === 'delete' ? Task::softDelete($pdo, $userId, $entityId) : Task::upsert($pdo, $userId, $payload);
+                    $applied[] = ['status' => 'applied', 'entity_type' => 'task', 'entity_id' => $entityId, 'record' => $rec];
+                } elseif ($entityType === 'reminder' && class_exists('Reminder')) {
+                    $payload['id'] = $entityId;
+                    $rec = $action === 'delete' ? Reminder::deleteForUser($pdo, $userId, $entityId) : Reminder::upsert($pdo, $userId, $payload);
+                    $applied[] = ['status' => 'applied', 'entity_type' => 'reminder', 'entity_id' => $entityId, 'record' => $rec];
+                } elseif ($entityType === 'habit' && class_exists('Habit')) {
+                    $payload['id'] = $entityId;
+                    $rec = Habit::upsert($pdo, $userId, $payload);
+                    $applied[] = ['status' => 'applied', 'entity_type' => 'habit', 'entity_id' => $entityId, 'record' => $rec];
+                } elseif ($entityType === 'habit_log' && class_exists('Habit') && !empty($payload['habit_id'])) {
+                    $rec = Habit::logDay($pdo, $userId, (string) $payload['habit_id'], $payload);
+                    $applied[] = ['status' => 'applied', 'entity_type' => 'habit_log', 'entity_id' => $entityId, 'record' => $rec];
+                } elseif ($entityType === 'board' && class_exists('Board')) {
+                    $payload['id'] = $entityId;
+                    $rec = $action === 'delete' ? Board::softDelete($pdo, $userId, $entityId) : Board::upsert($pdo, $userId, $payload);
+                    $applied[] = ['status' => 'applied', 'entity_type' => 'board', 'entity_id' => $entityId, 'record' => $rec];
                 }
             }
 
@@ -48,8 +65,12 @@ final class SyncService
             throw $e;
         }
 
-        // Pull remote changes since cursor
+        // Pull remote changes since cursor for all entities so two devices stay identical
         $remoteNotes = self::fetchRemoteNotes($pdo, $userId, $since);
+        $remoteTasks = class_exists('Task') ? Task::listByUser($pdo, $userId) : [];
+        $remoteReminders = class_exists('Reminder') ? Reminder::listByUser($pdo, $userId) : [];
+        $remoteHabits = class_exists('Habit') ? Habit::listByUser($pdo, $userId) : [];
+        $remoteBoards = class_exists('Board') ? Board::listByUser($pdo, $userId) : [];
         $serverTime = gmdate('Y-m-d H:i:s');
 
         return [
@@ -57,6 +78,10 @@ final class SyncService
             'conflicts' => $conflicts,
             'remote_changes' => [
                 'notes' => $remoteNotes,
+                'tasks' => $remoteTasks,
+                'reminders' => $remoteReminders,
+                'habits' => $remoteHabits,
+                'boards' => $remoteBoards,
             ],
             'server_time' => $serverTime,
         ];

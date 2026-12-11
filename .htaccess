@@ -1,0 +1,14 @@
+# Veilnote Root Apache Config (Hostinger / Shared Hosting)
+Options -Indexes
+RewriteEngine On
+
+# Block direct access to sensitive directories and files
+RewriteRule ^(app|database|cron|tests|docs)/ - [F,L]
+RewriteRule ^\.env - [F,L]
+
+# Route /api/* to api/index.php
+RewriteRule ^api(/.*)?$ api/index.php [L,QSA]
+
+# Serve public/ for all other requests
+RewriteCond %{REQUEST_URI} !^/public/
+RewriteRule ^(.*)$ public/$1 [L]

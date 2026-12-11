@@ -7,6 +7,7 @@ import { enqueueChange } from '../core/sync.js';
 import { iconSvg } from '../ui/icons.js';
 import { showToast, emptyStateHtml, escapeHtml } from '../ui/components.js';
 import { openReminderSheet } from './reminders.js';
+import { awardPoints } from './social.js';
 
 let activeTab = 'today'; // 'today' | 'upcoming' | 'overdue' | 'completed'
 let priorityFilter = 'all';
@@ -152,10 +153,6 @@ export async function renderTasksScreen(container) {
         <option value="medium" ${priorityFilter === 'medium' ? 'selected' : ''}>Medium</option>
         <option value="low" ${priorityFilter === 'low' ? 'selected' : ''}>Low</option>
       </select>
-      <select id="filter-note" class="btn-secondary" style="flex:1;" aria-label="Filter by note">
-        <option value="all">All notes</option>
-        ${[...notesMap.values()].map((n) => `<option value="${escapeHtml(n.id)}" ${noteFilter === n.id ? 'selected' : ''}>${escapeHtml(n.title || 'Untitled')}</option>`).join('')}
-      </select>
     </div>
 
     <div id="tasks-list">
@@ -236,10 +233,6 @@ export async function renderTasksScreen(container) {
     priorityFilter = e.target.value;
     renderTasksScreen(container);
   });
-  document.getElementById('filter-note')?.addEventListener('change', (e) => {
-    noteFilter = e.target.value;
-    renderTasksScreen(container);
-  });
 
   // Task actions & swipe gestures
   const listEl = document.getElementById('tasks-list');
@@ -254,7 +247,8 @@ export async function renderTasksScreen(container) {
     task.version = (task.version || 1) + 1;
     await idbPut('tasks', task);
     await enqueueChange('task', task.id, 'update', task);
-    showToast(task.done ? 'Task completed' : 'Task reopened', 'Undo', async () => {
+    if (task.done) await awardPoints(15);
+    showToast(task.done ? 'Task completed (+15 pts)' : 'Task reopened', 'Undo', async () => {
       task.done = task.done ? 0 : 1;
       await idbPut('tasks', task);
       renderTasksScreen(container);

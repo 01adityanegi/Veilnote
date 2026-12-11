@@ -7,6 +7,7 @@ import { enqueueChange } from '../core/sync.js';
 import { saveVaultNote, moveNoteToVault } from '../core/vault.js';
 import { openReminderSheet } from './reminders.js';
 import { getRandomCover } from './media.js';
+import { shareNoteWithFriend, awardPoints } from './social.js';
 import {
   suggestTitle,
   summarizeText,
@@ -31,12 +32,20 @@ import {
 
 const LABEL_COLORS = [
   { id: '', label: 'Default', swatch: 'var(--surface)' },
+  { id: 'pure-dark', label: 'Pure Dark', swatch: '#07090C' },
+  { id: 'pure-red', label: 'Pure Red', swatch: '#D92D20' },
   { id: 'sage', label: 'Sage', swatch: '#4CC38A' },
-  { id: 'slate', label: 'Slate', swatch: '#8A96A6' },
-  { id: 'amber', label: 'Amber', swatch: '#E6B87A' },
-  { id: 'rose', label: 'Rose', swatch: '#EB8094' },
+  { id: 'mint', label: 'Mint', swatch: '#6EE7B7' },
+  { id: 'teal', label: 'Teal', swatch: '#38BDB8' },
   { id: 'mist', label: 'Mist', swatch: '#7C8CFF' },
+  { id: 'indigo', label: 'Indigo', swatch: '#6366F1' },
+  { id: 'lavender', label: 'Lavender', swatch: '#B48EEB' },
+  { id: 'rose', label: 'Rose', swatch: '#EB8094' },
+  { id: 'coral', label: 'Coral', swatch: '#FF7F6B' },
+  { id: 'amber', label: 'Amber', swatch: '#E6B87A' },
+  { id: 'butter', label: 'Butter', swatch: '#F5D061' },
   { id: 'clay', label: 'Clay', swatch: '#CD9173' },
+  { id: 'slate', label: 'Slate', swatch: '#8A96A6' },
 ];
 
 export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
@@ -130,12 +139,22 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     }
   };
 
+  const commitPendingTag = () => {
+    const raw = (tagInput.value || '').trim().toLowerCase().replace(/[^a-z0-9 _-]/g, '').replace(/\s+/g, '-');
+    if (raw && !note.tags.includes(raw)) {
+      note.tags.push(raw);
+      refreshTags();
+    }
+    tagInput.value = '';
+  };
+
   const persistNote = async () => {
+    commitPendingTag();
     note.title = titleEl.value.trim();
     note.body = sanitizeHtml(surfaceEl.innerHTML);
     note.updated_at = new Date().toISOString();
 
-    if (isNew && !note.title && !htmlToPlainText(note.body) && !surfaceEl.querySelector('img')) {
+    if (isNew && !note.title && !htmlToPlainText(note.body) && !surfaceEl.querySelector('img') && note.tags.length === 0) {
       return;
     }
 
@@ -149,6 +168,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     } else {
       await idbPut('notes', note);
       await enqueueChange('note', note.id, existing ? 'update' : 'create', note);
+      if (!existing) await awardPoints(10);
     }
     saveEl.textContent = 'Saved';
   };
@@ -319,13 +339,15 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
   tagInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
-      const val = tagInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-      if (val && !note.tags.includes(val)) {
-        note.tags.push(val);
-        refreshTags();
-        scheduleSave();
-      }
-      tagInput.value = '';
+      commitPendingTag();
+      scheduleSave();
+    }
+  });
+
+  tagInput.addEventListener('blur', () => {
+    if (tagInput.value.trim()) {
+      commitPendingTag();
+      scheduleSave();
     }
   });
 
@@ -454,6 +476,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
           ${LABEL_COLORS.map((c) => `
             <button type="button" class="color-dot ${note.color === c.id ? 'is-active' : ''}" data-color="${c.id}" aria-label="${c.label}"></button>
           `).join('')}
+          <input type="color" id="ed-custom-color" class="color-custom-input" value="${note.color?.startsWith('#') ? escapeHtml(note.color) : '#3B82F6'}" title="Custom color" aria-label="Custom label color">
         </div>
       </div>
       <div style="margin-bottom:14px;">
@@ -470,6 +493,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         </div>
       </div>
       <div class="sheet-list">
+        ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="share-friend">${iconSvg('sparkles')}<span>Share with Friend (+15 pts)</span></button>` : ''}
         ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="move-vault">${iconSvg('eye-off')}<span>Move to Safe Folder (Password)</span></button>` : ''}
         <button type="button" class="sheet-action" data-act="remind">${iconSvg('bell')}<span>Set reminder</span></button>
         <button type="button" class="sheet-action" data-act="copy-plain">${iconSvg('copy')}<span>Copy as plain text</span></button>
@@ -483,6 +507,13 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         <button type="button" class="sheet-action is-danger" data-act="delete">${iconSvg('trash-2')}<span>Move to trash</span></button>
       </div>
     `;
+
+    wrap.querySelector('#ed-custom-color')?.addEventListener('change', async (ev) => {
+      note.color = ev.target.value;
+      await persistNote();
+      closeBottomSheet();
+      showToast(`Color set: ${note.color}`);
+    });
 
     wrap.querySelector('#ed-cover-upload')?.addEventListener('change', async (ev) => {
       const file = ev.target.files?.[0];
@@ -529,6 +560,18 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         await persistNote();
         closeBottomSheet();
         showToast('Cover removed');
+        return;
+      } else if (act === 'share-friend') {
+        const email = prompt('Enter friend email to share this note with:');
+        if (!email) return;
+        try {
+          await persistNote();
+          await shareNoteWithFriend(note, email);
+          closeBottomSheet();
+          showToast(`Shared with ${email} (+15 pts)`);
+        } catch (err) {
+          showToast(err.message);
+        }
         return;
       } else if (act === 'move-vault') {
         const pw = prompt('Enter Safe Folder password:');

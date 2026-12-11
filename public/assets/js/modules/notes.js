@@ -5,12 +5,13 @@
 import { idbGetAll, idbPut, idbDelete, uuid } from '../core/idb.js';
 import { apiFetch, getCurrentUser } from '../core/auth.js';
 import { enqueueChange } from '../core/sync.js';
-import { isVaultUnlocked, getUnlockedVaultNotes } from '../core/vault.js';
+import { isVaultUnlocked, getUnlockedVaultNotes, lockVault, getActiveVaultInfo } from '../core/vault.js';
 import { iconSvg } from '../ui/icons.js';
 import { showToast, emptyStateHtml, escapeHtml } from '../ui/components.js';
 import { htmlToPlainText } from './clipboard.js';
 import { semanticScore } from './ai.js';
 import { openNoteEditor } from './editor.js';
+import { getSocialOverview } from './social.js';
 
 let activeFilter = 'all'; // 'all' | 'archived' | 'trash' | 'tag:<name>'
 let searchQuery = '';
@@ -100,17 +101,29 @@ export async function renderNotesScreen(container) {
     }
   }
 
-  let filtered = allNotes.filter((n) => {
-    if (activeFilter === 'trash') return Boolean(n.deleted_at);
-    if (n.deleted_at) return false;
-    if (activeFilter === 'archived') return Boolean(n.archived);
-    if (n.archived) return false;
-    if (activeFilter.startsWith('tag:')) {
-      const tag = activeFilter.slice(4);
-      return (n.tags || []).includes(tag);
-    }
-    return true;
-  });
+  let filtered = [];
+  if (activeFilter === 'shared') {
+    const social = await getSocialOverview();
+    filtered = (social.shared_notes || []).map((s) => ({
+      ...s,
+      pinned: 0,
+      archived: 0,
+      deleted_at: null,
+      shared_owner: s.owner_email,
+    }));
+  } else {
+    filtered = allNotes.filter((n) => {
+      if (activeFilter === 'trash') return Boolean(n.deleted_at);
+      if (n.deleted_at) return false;
+      if (activeFilter === 'archived') return Boolean(n.archived);
+      if (n.archived) return false;
+      if (activeFilter.startsWith('tag:')) {
+        const tag = activeFilter.slice(4);
+        return (n.tags || []).includes(tag);
+      }
+      return true;
+    });
+  }
 
   if (!vaultOpen && searchQuery) {
     filtered = filtered.filter((n) => fuzzyMatchNote(n, searchQuery));
@@ -125,6 +138,7 @@ export async function renderNotesScreen(container) {
     <div class="filter-row" role="tablist" aria-label="Note filters">
       <button type="button" class="chip ${activeFilter === 'all' ? 'is-active' : ''}" data-filter="all">All</button>
       ${[...tagSet].map((t) => `<button type="button" class="chip ${activeFilter === `tag:${t}` ? 'is-active' : ''}" data-filter="tag:${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join('')}
+      <button type="button" class="chip ${activeFilter === 'shared' ? 'is-active' : ''}" data-filter="shared">Shared</button>
       <button type="button" class="chip ${activeFilter === 'archived' ? 'is-active' : ''}" data-filter="archived">Archive</button>
       <button type="button" class="chip ${activeFilter === 'trash' ? 'is-active' : ''}" data-filter="trash">Trash</button>
     </div>
@@ -139,7 +153,19 @@ export async function renderNotesScreen(container) {
     bodyHtml = `<div class="notes-masonry">${filtered.map(renderNoteCard).join('')}</div>`;
   }
 
-  container.innerHTML = chipsHtml + bodyHtml;
+  const vaultBannerHtml = vaultOpen
+    ? `<div class="card-panel" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;margin-bottom:12px;border-color:var(--accent-warm);">
+         <span style="font-size:0.85rem;font-weight:600;color:var(--accent-warm);">Safe Folder: ${escapeHtml(getActiveVaultInfo()?.name || 'Private')}</span>
+         <button type="button" id="btn-lock-vault" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.75rem;">Lock</button>
+       </div>`
+    : '';
+
+  container.innerHTML = vaultBannerHtml + chipsHtml + bodyHtml;
+
+  document.getElementById('btn-lock-vault')?.addEventListener('click', () => {
+    lockVault('manual');
+    showToast('Safe Folder locked');
+  });
 
   // Filter clicks
   container.querySelector('.filter-row')?.addEventListener('click', (e) => {
@@ -152,6 +178,22 @@ export async function renderNotesScreen(container) {
   // Card tap & long-press multi-select
   const grid = container.querySelector('.notes-masonry');
   if (grid) {
+    // Apply solid custom hex label colors with automatic contrast text
+    grid.querySelectorAll('.note-card[data-color^="#"]').forEach((card) => {
+      const hex = card.dataset.color;
+      card.style.backgroundColor = hex;
+      card.style.borderColor = hex;
+      const r = parseInt(hex.slice(1, 3), 16) || 0;
+      const g = parseInt(hex.slice(3, 5), 16) || 0;
+      const b = parseInt(hex.slice(5, 7), 16) || 0;
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const fg = lum > 0.62 ? '#111827' : '#FFFFFF';
+      const muted = lum > 0.62 ? 'rgba(17, 24, 39, 0.72)' : 'rgba(255, 255, 255, 0.84)';
+      card.style.color = fg;
+      card.querySelectorAll('.note-card-excerpt, .note-card-meta').forEach((el) => {
+        el.style.color = muted;
+      });
+    });
     let pressTimer = null;
     let longPressed = false;
 
@@ -234,18 +276,18 @@ function renderNoteCard(n) {
     : '';
 
   return `
-    <article class="note-card ${n.cover_image ? 'has-cover' : ''} ${selected ? 'is-selected' : ''} ${n.vault_id ? 'is-vault-card' : ''}" data-id="${escapeHtml(n.id)}" ${colorAttr} tabindex="0" role="button" aria-label="${escapeHtml(n.title || 'Untitled note')}">
-      ${coverHtml}
+    <article class="note-card ${selected ? 'is-selected' : ''} ${n.vault_id ? 'is-vault-card' : ''}" data-id="${escapeHtml(n.id)}" ${colorAttr} tabindex="0" role="button" aria-label="${escapeHtml(n.title || 'Untitled note')}">
+      ${tagsHtml}
       <div class="note-card-header">
         <h3 class="note-card-title">${escapeHtml(n.title || 'Untitled')}</h3>
         ${n.pinned ? `<span class="note-pin-mark" aria-label="Pinned">${iconSvg('pin')}</span>` : ''}
       </div>
+      ${coverHtml}
       ${plain ? `<div class="note-card-excerpt">${escapeHtml(plain)}</div>` : ''}
       ${progressHtml}
-      ${tagsHtml}
       <div class="note-card-meta">
-        <span>${formatShortDate(n.updated_at)}</span>
-        ${n.deleted_at ? '<span>Tap to restore</span>' : ''}
+        <span>${n.deleted_at ? 'Tap to restore' : formatShortDate(n.updated_at)}</span>
+        <span class="note-edit-badge" aria-hidden="true">${iconSvg('pen-tool')}</span>
       </div>
     </article>
   `;

@@ -1,6 +1,6 @@
 /* Veilnote Hand-Written Service Worker */
 
-const CACHE_VERSION = 'veilnote-v10';
+const CACHE_VERSION = 'veilnote-v18';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',
@@ -24,6 +24,9 @@ const PRECACHE_URLS = [
   '/assets/sounds/ripple.wav',
   '/assets/sounds/solstice.wav',
   '/assets/sounds/warmth.wav',
+  '/assets/sounds/alert_pulse.wav',
+  '/assets/sounds/alert_siren.wav',
+  '/assets/sounds/alert_loud.wav',
   '/assets/js/app.js',
   '/assets/js/core/idb.js',
   '/assets/js/core/auth.js',
@@ -42,16 +45,14 @@ const PRECACHE_URLS = [
   '/assets/js/modules/streaks.js',
   '/assets/js/modules/ai.js',
   '/assets/js/modules/media.js',
+  '/assets/js/modules/social.js',
   '/assets/js/modules/board.js',
   '/assets/js/modules/board_brushes.js',
   '/assets/js/modules/board_palettes.js',
   '/assets/js/modules/settings.js',
-  '/assets/covers/mountains-1.svg',
-  '/assets/covers/mountains-2.svg',
-  '/assets/covers/cars-1.svg',
-  '/assets/covers/cars-2.svg',
-  '/assets/covers/programming-1.svg',
-  '/assets/covers/programming-2.svg',
+  '/assets/covers/mountains-1.jpg',
+  '/assets/covers/cars-1.jpg',
+  '/assets/covers/programming-1.jpg',
 ];
 
 self.addEventListener('install', (event) => {

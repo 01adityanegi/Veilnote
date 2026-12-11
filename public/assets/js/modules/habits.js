@@ -2,7 +2,7 @@
  * Veilnote Habit Tracker UI (Today View, Overview, Detail, Backfill, Freezes, Milestones)
  */
 
-import { idbGetAll, idbPut, getSetting, uuid } from '../core/idb.js';
+import { idbGetAll, idbPut, getSetting, setSetting, uuid } from '../core/idb.js';
 import { enqueueChange } from '../core/sync.js';
 import { iconSvg } from '../ui/icons.js';
 import { openBottomSheet, closeBottomSheet, showToast, emptyStateHtml, escapeHtml } from '../ui/components.js';
@@ -10,13 +10,19 @@ import { progressRingSvg, heatmapSvg, weeklyBarChartSvg, milestoneLineArtSvg } f
 import { computeHabitStats, getLogicalDateStr } from './streaks.js';
 import { openReminderSheet } from './reminders.js';
 import { generateHabitInsights } from './ai.js';
+import { awardPoints } from './social.js';
 
 let viewMode = 'today'; // 'today' | 'overview'
 let sortBy = 'streak'; // 'streak' | 'rate'
 
 export async function ensureStarterHabits() {
+  const alreadySeeded = await getSetting('habitsSeeded', false);
+  if (alreadySeeded) return;
   const existing = await idbGetAll('habits');
-  if (existing.length > 0) return;
+  if (existing.length > 0) {
+    await setSetting('habitsSeeded', true);
+    return;
+  }
 
   const today = getLogicalDateStr(new Date(), await getSetting('dayBoundaryHour', 3));
   const now = new Date().toISOString();
@@ -63,6 +69,7 @@ export async function ensureStarterHabits() {
     },
   ];
   for (const h of starters) await idbPut('habits', h);
+  await setSetting('habitsSeeded', true);
 }
 
 export async function renderHabitsScreen(container) {
@@ -104,17 +111,20 @@ export async function renderHabitsScreen(container) {
         <button type="button" class="chip ${viewMode === 'today' ? 'is-active' : ''}" data-hmode="today">Today</button>
         <button type="button" class="chip ${viewMode === 'overview' ? 'is-active' : ''}" data-hmode="overview">Overview</button>
       </div>
-      ${viewMode === 'overview' ? `
-        <select id="habit-sort" class="btn-secondary" aria-label="Sort habits">
-          <option value="streak" ${sortBy === 'streak' ? 'selected' : ''}>Sort: Streak</option>
-          <option value="rate" ${sortBy === 'rate' ? 'selected' : ''}>Sort: 30d Rate</option>
-        </select>
-      ` : ''}
+      <div style="display:flex;align-items:center;gap:6px;">
+        ${viewMode === 'overview' ? `
+          <select id="habit-sort" class="btn-secondary" aria-label="Sort rituals">
+            <option value="streak" ${sortBy === 'streak' ? 'selected' : ''}>Sort: Streak</option>
+            <option value="rate" ${sortBy === 'rate' ? 'selected' : ''}>Sort: 30d Rate</option>
+          </select>
+        ` : ''}
+        <button type="button" id="btn-add-ritual" class="btn-primary" style="width:auto;min-height:36px;padding:0 12px;font-size:0.8rem;">${iconSvg('plus')}<span>Add</span></button>
+      </div>
     </div>
 
     <div id="habits-list">
       ${viewMode === 'overview' ? `<div class="card-panel" style="font-size:0.85rem;color:var(--text-muted);">${escapeHtml(generateHabitInsights(habits, allLogs, todayStr))}</div>` : ''}
-      ${sorted.length === 0 ? emptyStateHtml('No habits yet', 'Tap + to create a daily or weekly habit.') : sorted.map((h) => renderHabitCard(h, statsMap.get(h.id), allLogs, todayStr)).join('')}
+      ${sorted.length === 0 ? emptyStateHtml('No rituals yet', 'Tap + Add above to create a daily or weekly ritual.') : sorted.map((h) => renderHabitCard(h, statsMap.get(h.id), allLogs, todayStr)).join('')}
     </div>
   `;
 
@@ -128,6 +138,10 @@ export async function renderHabitsScreen(container) {
   document.getElementById('habit-sort')?.addEventListener('change', (e) => {
     sortBy = e.target.value;
     renderHabitsScreen(container);
+  });
+
+  document.getElementById('btn-add-ritual')?.addEventListener('click', () => {
+    openNewHabitSheet(() => renderHabitsScreen(container));
   });
 
   document.getElementById('habits-list')?.addEventListener('click', async (e) => {
@@ -152,7 +166,11 @@ export async function renderHabitsScreen(container) {
         : curCount + 1;
       await saveHabitLog(habit, todayStr, nextCount, nextCount > 0 ? 'done' : 'skipped', allLogs);
       const updatedStats = computeHabitStats(habit, await idbGetAll('habit_logs'), todayStr);
+      if (nextCount > 0) {
+        await awardPoints(20, updatedStats.currentStreak);
+      }
       if (updatedStats.milestoneHit) {
+        await awardPoints(100, updatedStats.currentStreak);
         openMilestoneSheet(habit.name, updatedStats.milestoneHit);
       }
       renderHabitsScreen(container);
@@ -163,6 +181,21 @@ export async function renderHabitsScreen(container) {
     } else if (act === 'skip') {
       await saveHabitLog(habit, todayStr, 0, 'skipped', allLogs);
       showToast('Skipped today without breaking streak');
+      renderHabitsScreen(container);
+    } else if (act === 'delete') {
+      habit.deleted_at = new Date().toISOString();
+      habit.updated_at = habit.deleted_at;
+      habit.version = (habit.version || 1) + 1;
+      await idbPut('habits', habit);
+      await enqueueChange('habit', habit.id, 'delete', habit);
+      showToast(`Deleted "${habit.name}"`, 'Undo', async () => {
+        habit.deleted_at = null;
+        habit.updated_at = new Date().toISOString();
+        habit.version = (habit.version || 1) + 1;
+        await idbPut('habits', habit);
+        await enqueueChange('habit', habit.id, 'update', habit);
+        renderHabitsScreen(container);
+      });
       renderHabitsScreen(container);
     }
   });
@@ -196,10 +229,11 @@ function renderHabitCard(habit, stats, allLogs, todayStr) {
             <span class="font-mono habit-count-label">${count}/${habit.target_count}</span>
             <button type="button" class="btn-primary habit-step-btn" data-hact="inc" aria-label="Increase count">+</button>
           ` : `
-            <button type="button" class="${stats.doneToday ? 'btn-primary is-done' : 'btn-secondary'} habit-toggle-btn" data-hact="toggle" aria-label="Toggle habit">
+            <button type="button" class="${stats.doneToday ? 'btn-primary is-done' : 'btn-secondary'} habit-toggle-btn" data-hact="toggle" aria-label="Toggle ritual">
               ${iconSvg('check')}
             </button>
           `}
+          <button type="button" class="btn-secondary habit-step-btn" data-hact="delete" aria-label="Delete ritual" style="color:var(--text-muted);">${iconSvg('trash-2')}</button>
         </div>
       </div>
       ${viewMode === 'overview' ? `<div style="margin-top:12px;">${heatmapSvg(habit, allLogs, todayStr)}</div>` : ''}
@@ -275,9 +309,10 @@ function openHabitDetailSheet(habit, allLogs, todayStr, onChanged) {
       </div>
     </div>
 
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button type="button" id="hd-skip-today" class="btn-secondary" style="flex:1;">Skip today</button>
       <button type="button" id="hd-remind" class="btn-secondary" style="flex:1;">${iconSvg('bell')}<span>Set reminder</span></button>
+      <button type="button" id="hd-delete" class="btn-secondary" style="color:var(--danger);border-color:var(--danger);">${iconSvg('trash-2')}<span>Delete</span></button>
     </div>
   `;
 
@@ -313,6 +348,24 @@ function openHabitDetailSheet(habit, allLogs, todayStr, onChanged) {
   wrap.querySelector('#hd-remind').addEventListener('click', () => {
     closeBottomSheet();
     openReminderSheet({ targetType: 'habit', targetId: habit.id, defaultMessage: habit.name });
+  });
+
+  wrap.querySelector('#hd-delete').addEventListener('click', async () => {
+    habit.deleted_at = new Date().toISOString();
+    habit.updated_at = habit.deleted_at;
+    habit.version = (habit.version || 1) + 1;
+    await idbPut('habits', habit);
+    await enqueueChange('habit', habit.id, 'delete', habit);
+    closeBottomSheet();
+    showToast(`Deleted "${habit.name}"`, 'Undo', async () => {
+      habit.deleted_at = null;
+      habit.updated_at = new Date().toISOString();
+      habit.version = (habit.version || 1) + 1;
+      await idbPut('habits', habit);
+      await enqueueChange('habit', habit.id, 'update', habit);
+      onChanged();
+    });
+    onChanged();
   });
 
   openBottomSheet(habit.name, wrap);

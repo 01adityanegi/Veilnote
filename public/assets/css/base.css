@@ -112,7 +112,7 @@ button:focus:not(:focus-visible) {
 
 /* App Shell */
 .app-shell {
-  max-width: 720px;
+  max-width: 1140px;
   margin: 0 auto;
   min-height: 100dvh;
   padding-top: env(safe-area-inset-top);

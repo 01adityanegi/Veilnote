@@ -175,7 +175,7 @@ function bindNavigation() {
       fabContainer.classList.toggle('hidden', activeTab === 'board');
     }
     if (titleEl) {
-      const titles = { notes: 'Veilnote', tasks: 'Tasks', habits: 'Habits', board: 'Board', settings: 'Settings' };
+      const titles = { notes: 'Veilnote', tasks: 'Tasks', habits: 'Rituals', board: 'Board', settings: 'Settings' };
       titleEl.textContent = titles[activeTab] || 'Veilnote';
     }
 

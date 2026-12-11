@@ -96,9 +96,21 @@ export async function flushSyncQueue() {
       }
     }
 
-    // Apply remote changes
+    // Apply remote changes for all entity types so two devices stay in sync
     for (const remoteNote of res.remote_changes?.notes || []) {
       await idbPut('notes', remoteNote);
+    }
+    for (const remoteTask of res.remote_changes?.tasks || []) {
+      await idbPut('tasks', remoteTask);
+    }
+    for (const remoteRem of res.remote_changes?.reminders || []) {
+      await idbPut('reminders', remoteRem);
+    }
+    for (const remoteHabit of res.remote_changes?.habits || []) {
+      await idbPut('habits', remoteHabit);
+    }
+    for (const remoteBoard of res.remote_changes?.boards || []) {
+      await idbPut('boards', remoteBoard);
     }
 
     // Purge local notes deleted > 30 days ago

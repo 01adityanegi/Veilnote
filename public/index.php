@@ -34,10 +34,6 @@ startSecureSession();
           <h1 class="brand-title" id="screen-title">Veilnote</h1>
           <div class="brand-tagline">Write openly. Hide quietly.</div>
         </div>
-        <div class="status-chip" id="sync-chip" aria-live="polite">
-          <span class="status-dot"></span>
-          <span id="sync-label">Ready</span>
-        </div>
       </div>
 
       <div class="search-wrap" id="search-wrap">
@@ -80,7 +76,7 @@ startSecureSession();
       <div class="fab-menu" id="fab-menu" aria-hidden="true">
         <button type="button" class="fab-sub" data-action="new-habit">
           <svg class="icon"><use href="#icon-flame"></use></svg>
-          <span>New habit</span>
+          <span>New ritual</span>
         </button>
         <button type="button" class="fab-sub" data-action="new-task">
           <svg class="icon"><use href="#icon-check-square"></use></svg>
@@ -107,7 +103,7 @@ startSecureSession();
       </button>
       <button type="button" class="nav-item" data-tab="habits">
         <svg class="icon"><use href="#icon-flame"></use></svg>
-        <span>Habits</span>
+        <span>Rituals</span>
       </button>
       <button type="button" class="nav-item" data-tab="board">
         <svg class="icon"><use href="#icon-pen-tool"></use></svg>

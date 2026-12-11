@@ -16,10 +16,11 @@ import {
 import { iconSvg } from '../ui/icons.js';
 import { showToast, escapeHtml } from '../ui/components.js';
 import { htmlToMarkdown, compressImageFile } from './clipboard.js';
-import { REMINDER_SOUNDS, playReminderTone, fireReminder, runNotificationHealthCheck } from './reminders.js';
-import { createVault, listVaultRecords, changeVaultKeyword, deleteVault } from '../core/vault.js';
+import { getAllAvailableSounds, saveCustomSoundFile, playReminderTone, fireReminder, runNotificationHealthCheck } from './reminders.js';
+import { createVault, listVaultRecords, changeVaultKeyword, deleteVault, tryUnlockByKeyword } from '../core/vault.js';
 import { generateRecoveryCode } from '../core/crypto.js';
 import { CURATED_COVERS, getRandomCover, saveAppWallpaper } from './media.js';
+import { getSocialOverview, addFriendByEmail } from './social.js';
 
 export async function renderSettingsScreen(container) {
   const theme = await getSetting('theme', 'auto');
@@ -35,6 +36,8 @@ export async function renderSettingsScreen(container) {
   const aiEnabled = await getSetting('aiEnabled', true);
   const vaultRecords = await listVaultRecords();
   const syncInfo = await getSyncOverview();
+  const availableSounds = await getAllAvailableSounds();
+  const social = await getSocialOverview();
   const user = getCurrentUser();
 
   container.innerHTML = `
@@ -113,10 +116,16 @@ export async function renderSettingsScreen(container) {
         </div>
         <div style="display:flex;gap:6px;">
           <select id="set-default-sound" class="btn-secondary" aria-label="Default reminder sound">
-            ${REMINDER_SOUNDS.map((s) => `<option value="${s.id}" ${s.id === defaultSound ? 'selected' : ''}>${s.label}</option>`).join('')}
+            ${availableSounds.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === defaultSound ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
           <button type="button" id="btn-preview-default-sound" class="btn-secondary" aria-label="Preview default tone">${iconSvg('bell')}</button>
         </div>
+      </div>
+      <div style="padding:8px 0;">
+        <label class="btn-secondary" style="cursor:pointer;display:inline-flex;">
+          ${iconSvg('plus')}<span>Add sound from device</span>
+          <input type="file" id="inp-upload-sound" accept="audio/*" class="hidden">
+        </label>
       </div>
       <div class="setting-row">
         <div>
@@ -228,6 +237,30 @@ export async function renderSettingsScreen(container) {
       ` : ''}
     </section>
 
+    <section class="card-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <h2 style="font-size:1.1rem;">Points & Friends</h2>
+        <span class="status-chip font-mono">Lv ${social.level} &middot; ${social.points} pts</span>
+      </div>
+      <form id="form-add-friend" class="task-quick-row" style="margin-bottom:10px;">
+        <input type="email" id="inp-friend-email" class="text-input" placeholder="Add friend by email" required>
+        <button type="submit" class="btn-primary task-quick-submit" aria-label="Add friend">${iconSvg('plus')}</button>
+      </form>
+      <div id="friends-list">
+        ${(social.friends || []).length === 0
+          ? '<div style="font-size:0.8rem;color:var(--text-muted);">No friends added yet. Add a friend to compare streaks and share notes.</div>'
+          : social.friends.map((f) => `
+            <div class="setting-row">
+              <div>
+                <div style="font-weight:500;font-size:0.9rem;">${escapeHtml(f.email)}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">Lv ${f.level || 1} &middot; ${f.points || 0} pts</div>
+              </div>
+              <span class="status-chip font-mono">Streak ${f.best_streak || 0}d</span>
+            </div>
+          `).join('')}
+      </div>
+    </section>
+
     <section class="card-panel" id="account-panel">
       ${user ? renderSignedInAccount(user) : renderAuthForm()}
     </section>
@@ -312,6 +345,29 @@ export async function renderSettingsScreen(container) {
   document.getElementById('btn-preview-default-sound')?.addEventListener('click', () => {
     playReminderTone(document.getElementById('set-default-sound').value);
   });
+  document.getElementById('inp-upload-sound')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const entry = await saveCustomSoundFile(file);
+      await setSetting('defaultSound', entry.id);
+      showToast(`Added "${entry.label}"`);
+      renderSettingsScreen(container);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  document.getElementById('form-add-friend')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('inp-friend-email').value.trim();
+    try {
+      await addFriendByEmail(email);
+      showToast(`Added ${email}`);
+      renderSettingsScreen(container);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
   document.getElementById('set-quiet-enabled')?.addEventListener('change', async (e) => {
     await setSetting('quietHoursEnabled', e.target.checked);
     showToast(e.target.checked ? 'Quiet hours enabled' : 'Quiet hours disabled');
@@ -355,6 +411,19 @@ export async function renderSettingsScreen(container) {
     showToast('Quick-hide preference saved');
   });
   const bindVaultRowActions = () => {
+    container.querySelectorAll('button[data-vopen]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pw = prompt('Enter Safe Folder password to open:');
+        if (!pw) return;
+        const ok = await tryUnlockByKeyword(pw);
+        if (!ok) {
+          showToast('Incorrect password');
+          return;
+        }
+        showToast('Safe Folder unlocked');
+        document.querySelector('.nav-item[data-tab="notes"]')?.click();
+      });
+    });
     container.querySelectorAll('button[data-vrekey]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const oldKw = prompt('Enter current password:');
@@ -494,9 +563,10 @@ function renderAuthForm() {
         <span>Remember this device</span>
       </label>
       <div style="display:flex;gap:10px;">
-        <button type="submit" data-mode="login" class="btn-primary">Sign in</button>
+        <button type="submit" id="btn-signin" data-mode="login" class="btn-primary">Sign in</button>
         <button type="button" id="btn-register" class="btn-secondary" style="flex-shrink:0;">Create account</button>
       </div>
+      <div id="auth-status-msg" style="margin-top:8px;font-size:0.8rem;color:var(--danger);"></div>
     </form>
   `;
 }
@@ -552,13 +622,42 @@ function bindAccountEvents(container, user) {
     const email = document.getElementById('auth-email').value.trim();
     const pw = pwInput.value;
     const remember = document.getElementById('auth-remember').checked;
+    const statusMsg = document.getElementById('auth-status-msg');
+    const signInBtn = document.getElementById('btn-signin');
+    const regBtn = document.getElementById('btn-register');
+
+    if (statusMsg) statusMsg.textContent = '';
+    if (!email || !email.includes('@')) {
+      if (statusMsg) statusMsg.textContent = 'Please enter a valid email address.';
+      return;
+    }
+    if (pw.length < 8) {
+      if (statusMsg) statusMsg.textContent = 'Password must be at least 8 characters.';
+      return;
+    }
+
+    if (signInBtn) signInBtn.disabled = true;
+    if (regBtn) regBtn.disabled = true;
+    if (isRegister && regBtn) regBtn.textContent = 'Creating...';
+    if (!isRegister && signInBtn) signInBtn.textContent = 'Signing in...';
+
     try {
-      if (isRegister) await register(email, pw, remember);
-      else await login(email, pw, remember);
-      showToast(isRegister ? 'Account created' : 'Signed in');
+      let u;
+      if (isRegister) u = await register(email, pw, remember);
+      else u = await login(email, pw, remember);
+      if (u?.localOnly) {
+        showToast('Account active locally (PHP/MySQL host needed for cloud sync)');
+      } else {
+        await flushSyncQueue();
+        showToast(isRegister ? 'Account created & synced' : 'Signed in & synced');
+      }
       renderSettingsScreen(container);
     } catch (err) {
+      if (statusMsg) statusMsg.textContent = err.message;
       showToast(err.message);
+    } finally {
+      if (signInBtn) { signInBtn.disabled = false; signInBtn.textContent = 'Sign in'; }
+      if (regBtn) { regBtn.disabled = false; regBtn.textContent = 'Create account'; }
     }
   };
 
@@ -566,7 +665,11 @@ function bindAccountEvents(container, user) {
     e.preventDefault();
     handleAuth(false);
   });
-  document.getElementById('btn-register')?.addEventListener('click', () => handleAuth(true));
+  document.getElementById('btn-register')?.addEventListener('click', () => {
+    const form = document.getElementById('auth-form');
+    if (form && !form.reportValidity()) return;
+    handleAuth(true);
+  });
 }
 
 export function applyTheme(theme) {
@@ -584,7 +687,8 @@ function renderVaultListHtml(vaultRecords) {
       ${vaultRecords.map((v, idx) => `
         <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;gap:8px;">
           <span style="font-size:0.85rem;">Safe Folder #${idx + 1} ${v.is_decoy ? '(Decoy)' : ''}</span>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn-primary" data-vopen="${escapeHtml(v.id)}" style="width:auto;min-height:34px;padding:4px 12px;font-size:0.75rem;">Open</button>
             <button type="button" class="btn-secondary" data-vrekey="${escapeHtml(v.id)}" style="min-height:34px;padding:4px 10px;font-size:0.75rem;">Change password</button>
             <button type="button" class="btn-secondary" data-vdel="${escapeHtml(v.id)}" style="min-height:34px;padding:4px 10px;font-size:0.75rem;color:var(--danger);">Delete</button>
           </div>
