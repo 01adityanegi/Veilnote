@@ -471,6 +471,8 @@ export async function renderBoardScreen(container) {
         </div>
       </div>
       <div class="sheet-list">
+        ${!currentBoard.vault_id ? `<button type="button" class="sheet-action" id="bd-publish-gallery">${iconSvg('palette')}<span>Publish to gallery</span></button>` : ''}
+        ${!currentBoard.vault_id ? `<button type="button" class="sheet-action" id="bd-share-friend">${iconSvg('share-2')}<span>Share board with Friend</span></button>` : ''}
         <button type="button" class="sheet-action" id="bd-export-png">${iconSvg('download')}<span>Save picture to device (PNG)</span></button>
         <button type="button" class="sheet-action" id="bd-export-svg">${iconSvg('file-text')}<span>Export vector SVG</span></button>
         <button type="button" class="sheet-action" id="bd-export-json">${iconSvg('code')}<span>Export vector JSON</span></button>
@@ -479,6 +481,24 @@ export async function renderBoardScreen(container) {
       </div>
     `;
 
+    wrap.querySelector('#bd-publish-gallery')?.addEventListener('click', async () => {
+      if (currentBoard.vault_id) {
+        showToast('Safe Folder boards cannot be published.');
+        return;
+      }
+      closeBottomSheet();
+      const { openPublishBoardSheet } = await import('./social/gallery.js');
+      await openPublishBoardSheet(canvas, currentBoard);
+    });
+    wrap.querySelector('#bd-share-friend')?.addEventListener('click', async () => {
+      if (currentBoard.vault_id) {
+        showToast('Safe Folder boards cannot be shared.');
+        return;
+      }
+      closeBottomSheet();
+      const { openShareModal } = await import('./social/share.js');
+      await openShareModal('board', currentBoard);
+    });
     wrap.querySelector('#bd-export-png')?.addEventListener('click', () => {
       closeBottomSheet();
       exportBoardPngToDevice(canvas, currentBoard);

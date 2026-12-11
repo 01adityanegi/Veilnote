@@ -60,4 +60,27 @@ final class RateLimitMiddleware
         $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
         return substr((string) $ip, 0, 45);
     }
+
+    public static function checkSocialLimit(PDO $pdo, string $userId, string $action, int $maxPerMinute = 20): void
+    {
+        $windowStart = date('Y-m-d H:i:00');
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO social_rate_limits (user_id, action, window_start, hit_count)
+                 VALUES (:uid, :act, :ws, 1)
+                 ON DUPLICATE KEY UPDATE hit_count = hit_count + 1'
+            );
+            $stmt->execute([':uid' => $userId, ':act' => $action, ':ws' => $windowStart]);
+
+            $chk = $pdo->prepare(
+                'SELECT hit_count FROM social_rate_limits WHERE user_id = :uid AND action = :act AND window_start = :ws LIMIT 1'
+            );
+            $chk->execute([':uid' => $userId, ':act' => $action, ':ws' => $windowStart]);
+            if ((int) $chk->fetchColumn() > $maxPerMinute) {
+                jsonError('RATE_LIMITED', 'Too many requests. Please slow down and try again shortly.', 429, ['retry_after_seconds' => 60]);
+            }
+        } catch (PDOException) {
+            // Allow if migration 010 not yet applied
+        }
+    }
 }

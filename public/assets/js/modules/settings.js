@@ -12,6 +12,8 @@ import {
   changePassword,
   deleteAccount,
   evaluatePasswordStrength,
+  checkUsernameAvailability,
+  forgotPassword,
 } from '../core/auth.js';
 import { iconSvg } from '../ui/icons.js';
 import { showToast, escapeHtml } from '../ui/components.js';
@@ -20,7 +22,6 @@ import { getAllAvailableSounds, saveCustomSoundFile, playReminderTone, fireRemin
 import { createVault, listVaultRecords, changeVaultKeyword, deleteVault, tryUnlockByKeyword } from '../core/vault.js';
 import { generateRecoveryCode } from '../core/crypto.js';
 import { CURATED_COVERS, getRandomCover, saveAppWallpaper } from './media.js';
-import { getSocialOverview, addFriendByEmail } from './social.js';
 
 export async function renderSettingsScreen(container) {
   const theme = await getSetting('theme', 'auto');
@@ -37,7 +38,6 @@ export async function renderSettingsScreen(container) {
   const vaultRecords = await listVaultRecords();
   const syncInfo = await getSyncOverview();
   const availableSounds = await getAllAvailableSounds();
-  const social = await getSocialOverview();
   const user = getCurrentUser();
 
   container.innerHTML = `
@@ -237,32 +237,17 @@ export async function renderSettingsScreen(container) {
       ` : ''}
     </section>
 
-    <section class="card-panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <h2 style="font-size:1.1rem;">Points & Friends</h2>
-        <span class="status-chip font-mono">Lv ${social.level} &middot; ${social.points} pts</span>
-      </div>
-      <form id="form-add-friend" class="task-quick-row" style="margin-bottom:10px;">
-        <input type="email" id="inp-friend-email" class="text-input" placeholder="Add friend by email" required>
-        <button type="submit" class="btn-primary task-quick-submit" aria-label="Add friend">${iconSvg('plus')}</button>
-      </form>
-      <div id="friends-list">
-        ${(social.friends || []).length === 0
-          ? '<div style="font-size:0.8rem;color:var(--text-muted);">No friends added yet. Add a friend to compare streaks and share notes.</div>'
-          : social.friends.map((f) => `
-            <div class="setting-row">
-              <div>
-                <div style="font-weight:500;font-size:0.9rem;">${escapeHtml(f.email)}</div>
-                <div style="font-size:0.75rem;color:var(--text-muted);">Lv ${f.level || 1} &middot; ${f.points || 0} pts</div>
-              </div>
-              <span class="status-chip font-mono">Streak ${f.best_streak || 0}d</span>
-            </div>
-          `).join('')}
-      </div>
-    </section>
-
     <section class="card-panel" id="account-panel">
       ${user ? renderSignedInAccount(user) : renderAuthForm()}
+    </section>
+
+    <section class="card-panel">
+      <h2 style="font-size:1.1rem;margin-bottom:8px;">Legal &amp; Community</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="btn-legal-guidelines" class="btn-secondary">Community Guidelines</button>
+        <button type="button" id="btn-legal-terms" class="btn-secondary">Terms</button>
+        <button type="button" id="btn-legal-privacy" class="btn-secondary">Privacy Policy</button>
+      </div>
     </section>
   `;
 
@@ -503,6 +488,13 @@ export async function renderSettingsScreen(container) {
   });
 
   bindAccountEvents(container, user);
+
+  ['guidelines', 'terms', 'privacy'].forEach((sec) => {
+    document.getElementById(`btn-legal-${sec}`)?.addEventListener('click', async () => {
+      const { openLegalScreen } = await import('./social/admin.js');
+      openLegalScreen(sec);
+    });
+  });
 }
 
 function renderSignedInAccount(user) {
@@ -510,6 +502,7 @@ function renderSignedInAccount(user) {
     <h2 style="font-size:1.1rem;margin-bottom:8px;">Account</h2>
     <p style="margin:0 0 12px;font-size:0.875rem;color:var(--text-muted);">Signed in as <strong>${escapeHtml(user.email)}</strong></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      <button type="button" id="btn-open-profile-from-settings" class="btn-primary">${iconSvg('user')}<span>My Profile &amp; Privacy</span></button>
       <button type="button" id="btn-logout" class="btn-secondary">${iconSvg('log-out')}<span>Log out</span></button>
     </div>
     <details>
@@ -542,12 +535,35 @@ function renderSignedInAccount(user) {
 
 function renderAuthForm() {
   return `
-    <h2 style="font-size:1.1rem;margin-bottom:6px;">Account Sync</h2>
-    <p style="margin:0 0 14px;font-size:0.8rem;color:var(--text-muted);">Veilnote works locally without an account. Sign in or register to sync across devices.</p>
+    <h2 style="font-size:1.1rem;margin-bottom:6px;">Account &amp; Profile</h2>
+    <p style="margin:0 0 14px;font-size:0.8rem;color:var(--text-muted);">Veilnote works locally without an account. Sign in or create an account to sync and opt in to social features.</p>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <button type="button" id="tab-auth-login" class="seg-pill is-active">Sign in</button>
+      <button type="button" id="tab-auth-register" class="seg-pill">Create account</button>
+    </div>
     <form id="auth-form">
       <div class="field-group">
         <label class="field-label" for="auth-email">Email</label>
         <input type="email" id="auth-email" class="text-input" placeholder="you@example.com" required autocomplete="email">
+      </div>
+      <div id="auth-register-fields" class="hidden">
+        <div class="field-group">
+          <label class="field-label" for="auth-username">Username (3-20 chars)</label>
+          <input type="text" id="auth-username" class="text-input" placeholder="your_handle" maxlength="20" autocomplete="username">
+          <div id="auth-username-hint" class="field-hint"></div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="auth-display-name">Display name</label>
+          <input type="text" id="auth-display-name" class="text-input" placeholder="How friends see you" maxlength="60">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="auth-age-band">Age confirmation</label>
+          <select id="auth-age-band" class="text-input">
+            <option value="18_plus">18 or older</option>
+            <option value="13_17">13 to 17 (private defaults, no public gallery)</option>
+            <option value="under_13">Under 13</option>
+          </select>
+        </div>
       </div>
       <div class="field-group">
         <label class="field-label" for="auth-password">Password</label>
@@ -558,13 +574,18 @@ function renderAuthForm() {
         <div class="strength-meter"><div class="strength-bar" id="pw-strength-bar"></div></div>
         <div id="pw-strength-label" style="font-size:0.75rem;color:var(--text-muted);"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;margin-bottom:14px;cursor:pointer;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;margin-bottom:10px;cursor:pointer;">
         <input type="checkbox" id="auth-remember" checked style="width:18px;height:18px;accent-color:var(--accent);">
         <span>Remember this device</span>
       </label>
-      <div style="display:flex;gap:10px;">
+      <label id="auth-consent-wrap" class="hidden" style="display:none;align-items:center;gap:8px;font-size:0.8rem;margin-bottom:14px;cursor:pointer;">
+        <input type="checkbox" id="auth-consent" checked style="width:18px;height:18px;accent-color:var(--accent);">
+        <span>I agree to the Veilnote Community Guidelines and Privacy Policy</span>
+      </label>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <button type="submit" id="btn-signin" data-mode="login" class="btn-primary">Sign in</button>
-        <button type="button" id="btn-register" class="btn-secondary" style="flex-shrink:0;">Create account</button>
+        <button type="button" id="btn-register" class="btn-primary hidden" style="flex-shrink:0;">Create account</button>
+        <button type="button" id="btn-forgot-pw" class="btn-secondary" style="font-size:0.8rem;">Forgot password?</button>
       </div>
       <div id="auth-status-msg" style="margin-top:8px;font-size:0.8rem;color:var(--danger);"></div>
     </form>
@@ -573,6 +594,9 @@ function renderAuthForm() {
 
 function bindAccountEvents(container, user) {
   if (user) {
+    document.getElementById('btn-open-profile-from-settings')?.addEventListener('click', () => {
+      document.getElementById('btn-header-profile')?.click();
+    });
     document.getElementById('btn-logout')?.addEventListener('click', async () => {
       await logout();
       showToast('Signed out');
@@ -618,6 +642,58 @@ function bindAccountEvents(container, user) {
     label.textContent = pwInput.value ? s.label : '';
   });
 
+  const tabLogin = document.getElementById('tab-auth-login');
+  const tabReg = document.getElementById('tab-auth-register');
+  const regFields = document.getElementById('auth-register-fields');
+  const consentWrap = document.getElementById('auth-consent-wrap');
+  const signInBtnEl = document.getElementById('btn-signin');
+  const regBtnEl = document.getElementById('btn-register');
+
+  const setAuthMode = (mode) => {
+    const isReg = mode === 'register';
+    tabLogin?.classList.toggle('is-active', !isReg);
+    tabReg?.classList.toggle('is-active', isReg);
+    regFields?.classList.toggle('hidden', !isReg);
+    if (consentWrap) consentWrap.style.display = isReg ? 'flex' : 'none';
+    signInBtnEl?.classList.toggle('hidden', isReg);
+    regBtnEl?.classList.toggle('hidden', !isReg);
+  };
+  tabLogin?.addEventListener('click', () => setAuthMode('login'));
+  tabReg?.addEventListener('click', () => setAuthMode('register'));
+
+  const unameInput = document.getElementById('auth-username');
+  const unameHint = document.getElementById('auth-username-hint');
+  let unameTimer = null;
+  unameInput?.addEventListener('input', () => {
+    clearTimeout(unameTimer);
+    unameTimer = setTimeout(async () => {
+      const val = unameInput.value.trim();
+      if (!val) {
+        if (unameHint) unameHint.textContent = '';
+        return;
+      }
+      const res = await checkUsernameAvailability(val);
+      if (unameHint) {
+        unameHint.textContent = res.available ? 'Username is available' : (res.reason || 'Unavailable');
+        unameHint.className = `field-hint ${res.available ? 'is-ok' : 'is-err'}`;
+      }
+    }, 260);
+  });
+
+  document.getElementById('btn-forgot-pw')?.addEventListener('click', async () => {
+    const email = document.getElementById('auth-email')?.value.trim();
+    if (!email || !email.includes('@')) {
+      showToast('Enter your email above first');
+      return;
+    }
+    try {
+      await forgotPassword(email);
+      showToast('If an account exists, a reset link was sent');
+    } catch (err) {
+      showToast(err.message || 'Could not request reset');
+    }
+  });
+
   const handleAuth = async (isRegister) => {
     const email = document.getElementById('auth-email').value.trim();
     const pw = pwInput.value;
@@ -636,6 +712,19 @@ function bindAccountEvents(container, user) {
       return;
     }
 
+    if (isRegister) {
+      const ageBand = document.getElementById('auth-age-band')?.value || '18_plus';
+      if (ageBand === 'under_13') {
+        if (statusMsg) statusMsg.textContent = 'Accounts are not available for users under 13.';
+        return;
+      }
+      const consent = document.getElementById('auth-consent')?.checked;
+      if (!consent) {
+        if (statusMsg) statusMsg.textContent = 'Please accept the Community Guidelines and Privacy Policy.';
+        return;
+      }
+    }
+
     if (signInBtn) signInBtn.disabled = true;
     if (regBtn) regBtn.disabled = true;
     if (isRegister && regBtn) regBtn.textContent = 'Creating...';
@@ -643,8 +732,16 @@ function bindAccountEvents(container, user) {
 
     try {
       let u;
-      if (isRegister) u = await register(email, pw, remember);
-      else u = await login(email, pw, remember);
+      if (isRegister) {
+        u = await register(email, pw, remember, {
+          username: document.getElementById('auth-username')?.value.trim() || '',
+          display_name: document.getElementById('auth-display-name')?.value.trim() || '',
+          age_band: document.getElementById('auth-age-band')?.value || '18_plus',
+          consent: Boolean(document.getElementById('auth-consent')?.checked),
+        });
+      } else {
+        u = await login(email, pw, remember);
+      }
       if (u?.localOnly) {
         showToast('Account active locally (PHP/MySQL host needed for cloud sync)');
       } else {

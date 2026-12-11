@@ -181,27 +181,112 @@ export async function login(email, password, remember) {
   }
 }
 
-export async function register(email, password, remember) {
+export async function register(email, password, remember, extra = {}) {
+  const ageBand = extra.age_band || '18_plus';
+  if (ageBand === 'under_13') {
+    throw new Error('Accounts are not available for users under 13.');
+  }
+  if (extra.consent === false) {
+    throw new Error('Please accept the Community Guidelines and Privacy Policy.');
+  }
   try {
     const data = await apiFetch('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ email, password, remember }),
+      body: JSON.stringify({
+        email,
+        password,
+        remember,
+        username: extra.username || '',
+        display_name: extra.display_name || '',
+        age_band: ageBand,
+        consent: extra.consent !== false,
+      }),
     });
     currentUser = data.user;
+    if (data.profile) {
+      await setSetting('localProfile', data.profile);
+    }
     await storeOfflineVerifier(email, password, data.user);
     if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
     return data.user;
   } catch (err) {
-    // Graceful local-account fallback when hosted on static-only Vercel without PHP/MySQL
+    // Graceful local-account fallback when hosted on static-only host without PHP/MySQL
     if (err.code === 'LOCAL_PREVIEW' || err.code === 'NON_JSON' || err.status === 404 || err.status === 405 || !err.status) {
       const localUser = { id: uuid(), email: email.toLowerCase(), localOnly: true };
+      const isMinor = ageBand === '13_17';
+      const fallbackUsername = (extra.username || email.split('@')[0] || 'veiluser').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 20) || 'veiluser';
+      const localProfile = {
+        user_id: localUser.id,
+        email: localUser.email,
+        username: fallbackUsername,
+        display_name: extra.display_name || fallbackUsername,
+        bio: '',
+        privacy_mode: isMinor ? 'private' : 'friends',
+        age_band: ageBand,
+        is_minor_restricted: isMinor,
+        email_verified: false,
+        joined_at: new Date().toISOString(),
+        level: 1,
+        total_points: 0,
+        best_streak: 0,
+        friend_count: 0,
+        avatar_path: extra.avatar_data_url || null,
+        paintings: [],
+        badges: [],
+      };
       currentUser = localUser;
+      await setSetting('localProfile', localProfile);
       await storeOfflineVerifier(email, password, localUser);
       if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
       return localUser;
     }
     throw err;
   }
+}
+
+export async function checkUsernameAvailability(username) {
+  const clean = (username || '').trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(clean)) {
+    return { available: false, reason: 'Use 3-20 letters, numbers, or underscores.' };
+  }
+  try {
+    const res = await apiFetch(`/api/profile/username-check?u=${encodeURIComponent(clean)}`);
+    return { available: Boolean(res.available), reason: res.reason || null };
+  } catch {
+    const reserved = ['admin', 'veilnote', 'support', 'moderator', 'system', 'root'];
+    if (reserved.includes(clean.toLowerCase())) {
+      return { available: false, reason: 'This username is reserved.' };
+    }
+    return { available: true, reason: null };
+  }
+}
+
+export async function verifyEmailToken(token) {
+  return apiFetch('/api/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function resendVerificationEmail() {
+  return apiFetch('/api/auth/resend-verification', {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
+export async function forgotPassword(email) {
+  return apiFetch('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPasswordWithToken(token, newPassword) {
+  return apiFetch('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
 }
 
 export async function logout() {

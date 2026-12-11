@@ -5,7 +5,7 @@
 import { loadIconSprite } from './ui/icons.js';
 import { emptyStateHtml, showToast } from './ui/components.js';
 import { getSetting } from './core/idb.js';
-import { checkSession } from './core/auth.js';
+import { checkSession, verifyEmailToken, apiFetch } from './core/auth.js';
 import { flushSyncQueue, onSyncStateChange } from './core/sync.js';
 import {
   initVaultSecurityListeners,
@@ -42,6 +42,7 @@ async function init() {
   window.addEventListener('online', () => {
     updateConnectivityChip();
     flushSyncQueue();
+    import('./modules/social/queue.js').then((m) => m.flushSocialQueue()).catch(() => {});
   });
   window.addEventListener('offline', updateConnectivityChip);
 
@@ -132,6 +133,26 @@ async function init() {
     showToast(`${missed.length} quiet missed reminder(s)`);
   }
 
+  const params = new URLSearchParams(window.location.search);
+  const verifyTok = params.get('verify_token');
+  if (verifyTok) {
+    verifyEmailToken(verifyTok)
+      .then(() => showToast('Email verified! Social features unlocked.'))
+      .catch((err) => showToast(err.message || 'Verification link invalid or expired'));
+    history.replaceState({}, '', '/');
+  }
+  const inviteCode = params.get('invite');
+  if (inviteCode) {
+    apiFetch(`/api/friends/accept-invite/${encodeURIComponent(inviteCode)}`, { method: 'POST', body: '{}' })
+      .then(() => showToast('Friend added via invite link'))
+      .catch((err) => showToast(err.message || 'Sign in and verify email to accept invite'));
+    history.replaceState({}, '', '/');
+  }
+
+  import('./modules/social/notifications.js')
+    .then((m) => m.startRealtimeNotifications(() => showToast('New notification')))
+    .catch(() => {});
+
   await renderActiveTab();
 }
 
@@ -148,42 +169,67 @@ function updateConnectivityChip() {
   }
 }
 
-function bindNavigation() {
+function switchTab(nextTab) {
+  if (!nextTab) return;
+  activeTab = nextTab;
   const nav = document.querySelector('.bottom-nav');
-  if (!nav) return;
-
-  nav.addEventListener('click', (e) => {
-    const btn = e.target.closest('.nav-item[data-tab]');
-    if (!btn) return;
-    const nextTab = btn.dataset.tab;
-    if (nextTab === activeTab) return;
-
-    activeTab = nextTab;
+  if (nav) {
     for (const item of nav.querySelectorAll('.nav-item')) {
       const isCurrent = item.dataset.tab === activeTab;
       item.classList.toggle('is-active', isCurrent);
       item.setAttribute('aria-current', isCurrent ? 'page' : 'false');
     }
+  }
 
-    const searchWrap = document.getElementById('search-wrap');
-    const titleEl = document.getElementById('screen-title');
-    const fabContainer = document.getElementById('fab-container');
-    if (searchWrap) {
-      searchWrap.classList.toggle('hidden', activeTab !== 'notes');
-    }
-    if (fabContainer) {
-      fabContainer.classList.toggle('hidden', activeTab === 'board');
-    }
-    if (titleEl) {
-      const titles = { notes: 'Veilnote', tasks: 'Tasks', habits: 'Rituals', board: 'Board', settings: 'Settings' };
-      titleEl.textContent = titles[activeTab] || 'Veilnote';
-    }
+  const searchWrap = document.getElementById('search-wrap');
+  const titleEl = document.getElementById('screen-title');
+  const fabContainer = document.getElementById('fab-container');
+  if (searchWrap) {
+    searchWrap.classList.toggle('hidden', activeTab !== 'notes');
+  }
+  if (fabContainer) {
+    fabContainer.classList.toggle('hidden', activeTab === 'board' || activeTab === 'social' || activeTab === 'profile');
+  }
+  if (titleEl) {
+    const titles = {
+      notes: 'Veilnote',
+      tasks: 'Tasks',
+      habits: 'Rituals',
+      board: 'Board',
+      social: 'Social',
+      profile: 'Profile',
+      settings: 'Settings',
+    };
+    titleEl.textContent = titles[activeTab] || 'Veilnote';
+  }
 
-    if (typeof document.startViewTransition === 'function') {
-      document.startViewTransition(() => renderActiveTab());
-    } else {
-      renderActiveTab();
-    }
+  if (typeof document.startViewTransition === 'function') {
+    document.startViewTransition(() => renderActiveTab());
+  } else {
+    renderActiveTab();
+  }
+}
+
+function bindNavigation() {
+  const nav = document.querySelector('.bottom-nav');
+  if (nav) {
+    nav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.nav-item[data-tab]');
+      if (!btn) return;
+      const nextTab = btn.dataset.tab;
+      if (nextTab === activeTab) return;
+      switchTab(nextTab);
+    });
+  }
+
+  document.getElementById('btn-header-notifications')?.addEventListener('click', () => {
+    import('./modules/social/notifications.js').then((m) => m.openNotificationCenter());
+  });
+  document.getElementById('btn-header-profile')?.addEventListener('click', () => {
+    switchTab('profile');
+  });
+  document.getElementById('btn-header-settings')?.addEventListener('click', () => {
+    switchTab('settings');
   });
 }
 
@@ -199,6 +245,12 @@ async function renderActiveTab() {
     await renderHabitsScreen(main);
   } else if (activeTab === 'board') {
     await renderBoardScreen(main);
+  } else if (activeTab === 'social') {
+    const { renderSocialHub } = await import('./modules/social/index.js');
+    await renderSocialHub(main, { onOpenProfile: () => switchTab('profile'), onOpenSettings: () => switchTab('settings') });
+  } else if (activeTab === 'profile') {
+    const { renderProfileScreen } = await import('./modules/social/profile.js');
+    await renderProfileScreen(main, { onOpenSettings: () => switchTab('settings') });
   } else if (activeTab === 'settings') {
     await renderSettingsScreen(main);
   }

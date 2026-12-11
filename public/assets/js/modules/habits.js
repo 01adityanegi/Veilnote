@@ -302,12 +302,32 @@ function openHabitDetailSheet(habit, allLogs, todayStr, onChanged) {
 
     <div class="field-group">
       <label class="field-label" for="hd-backfill-date">Backfill or freeze a past day</label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      ${!habit.vault_id ? `
+      <label class="setting-row" style="cursor:pointer;margin-bottom:10px;">
+        <div>
+          <div style="font-weight:500;">Visible to friends</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Off by default. Also respects your Privacy Matrix.</div>
+        </div>
+        <input type="checkbox" id="hd-visible-friends" ${habit.visible_to_friends ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--accent);">
+      </label>
+    ` : ''}
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <input type="date" id="hd-backfill-date" class="text-input" value="${todayStr}" max="${todayStr}" style="flex:1;">
         <button type="button" id="hd-backfill-done" class="btn-secondary">Mark done</button>
         <button type="button" id="hd-backfill-freeze" class="btn-secondary">Freeze</button>
       </div>
     </div>
+
+    ${!habit.vault_id ? `
+      <label class="setting-row" style="cursor:pointer;margin-bottom:10px;">
+        <div>
+          <div style="font-weight:500;">Visible to friends</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Off by default. Also respects your Privacy Matrix.</div>
+        </div>
+        <input type="checkbox" id="hd-visible-friends" ${habit.visible_to_friends ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--accent);">
+      </label>
+    ` : ''}
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button type="button" id="hd-skip-today" class="btn-secondary" style="flex:1;">Skip today</button>
@@ -343,6 +363,16 @@ function openHabitDetailSheet(habit, allLogs, todayStr, onChanged) {
     closeBottomSheet();
     showToast('Skipped today');
     onChanged();
+  });
+
+  wrap.querySelector('#hd-visible-friends')?.addEventListener('change', async (e) => {
+    if (habit.vault_id) return;
+    habit.visible_to_friends = e.target.checked ? 1 : 0;
+    habit.updated_at = new Date().toISOString();
+    habit.version = (habit.version || 1) + 1;
+    await idbPut('habits', habit);
+    await enqueueChange('habit', habit.id, 'update', habit);
+    showToast(habit.visible_to_friends ? 'Ritual visible to allowed friends' : 'Ritual hidden from friends');
   });
 
   wrap.querySelector('#hd-remind').addEventListener('click', () => {
@@ -396,6 +426,10 @@ export async function openNewHabitSheet(onCreated) {
         <input type="number" id="nh-target" class="text-input" value="1" min="1" max="99">
       </div>
     </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;margin-bottom:12px;cursor:pointer;">
+      <input type="checkbox" id="nh-visible-friends" style="width:18px;height:18px;accent-color:var(--accent);">
+      <span>Visible to allowed friends (off by default)</span>
+    </label>
     <button type="button" id="nh-save" class="btn-primary">Create habit</button>
   `;
 
@@ -420,6 +454,7 @@ export async function openNewHabitSheet(onCreated) {
       end_date: null,
       freeze_allowance: 2,
       archived: 0,
+      visible_to_friends: wrap.querySelector('#nh-visible-friends')?.checked ? 1 : 0,
       created_at: nowIso,
       updated_at: nowIso,
       deleted_at: null,

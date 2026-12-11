@@ -1,6 +1,6 @@
 /* Veilnote Hand-Written Service Worker */
 
-const CACHE_VERSION = 'veilnote-v18';
+const CACHE_VERSION = 'veilnote-v20';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',
@@ -9,6 +9,7 @@ const PRECACHE_URLS = [
   '/assets/css/components.css',
   '/assets/css/editor.css',
   '/assets/css/board.css',
+  '/assets/css/social.css',
   '/assets/css/print.css',
   '/assets/fonts/fraunces-latin.woff2',
   '/assets/fonts/inter-latin.woff2',
@@ -46,6 +47,16 @@ const PRECACHE_URLS = [
   '/assets/js/modules/ai.js',
   '/assets/js/modules/media.js',
   '/assets/js/modules/social.js',
+  '/assets/js/modules/social/index.js',
+  '/assets/js/modules/social/profile.js',
+  '/assets/js/modules/social/queue.js',
+  '/assets/js/modules/social/friends.js',
+  '/assets/js/modules/social/notifications.js',
+  '/assets/js/modules/social/share.js',
+  '/assets/js/modules/social/consistency.js',
+  '/assets/js/modules/social/gamification.js',
+  '/assets/js/modules/social/gallery.js',
+  '/assets/js/modules/social/admin.js',
   '/assets/js/modules/board.js',
   '/assets/js/modules/board_brushes.js',
   '/assets/js/modules/board_palettes.js',

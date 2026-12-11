@@ -46,7 +46,27 @@ try {
         $pdo->exec($sql);
     }
 
-    echo "Database '{$safeDb}' initialized successfully.\n";
+    // Apply incremental migrations (002..010+) in order
+    $migFiles = glob(__DIR__ . '/migrations/*.sql') ?: [];
+    sort($migFiles);
+    foreach ($migFiles as $migFile) {
+        if (str_ends_with($migFile, '001_initial.sql')) {
+            continue;
+        }
+        $migSql = file_get_contents($migFile);
+        if ($migSql === false) {
+            continue;
+        }
+        $migStmts = array_filter(
+            array_map('trim', preg_split('/;\s*[\r\n]+/', $migSql)),
+            static fn(string $s): bool => $s !== '' && !str_starts_with($s, '--')
+        );
+        foreach ($migStmts as $sql) {
+            $pdo->exec($sql);
+        }
+    }
+
+    echo "Database '{$safeDb}' initialized and migrated successfully.\n";
 
     if (in_array('--seed', $argv, true)) {
         define('VEILNOTE_SEED_INTERNAL', true);

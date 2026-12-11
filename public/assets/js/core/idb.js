@@ -3,7 +3,7 @@
  */
 
 const DB_NAME = 'veilnote_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const STORES = [
   { name: 'notes', keyPath: 'id' },
@@ -18,6 +18,8 @@ const STORES = [
   { name: 'conflict_history', keyPath: 'id' },
   { name: 'settings', keyPath: 'key' },
   { name: 'offline_auth', keyPath: 'email' },
+  { name: 'social_cache', keyPath: 'key' },
+  { name: 'social_queue', keyPath: 'id' },
 ];
 
 let dbPromise = null;

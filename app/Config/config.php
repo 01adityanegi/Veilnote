@@ -85,7 +85,10 @@ function setSecurityHeaders(bool $isApi = false): void
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('Permissions-Policy: camera=(), geolocation=(), payment=()');
+    header('Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=()');
+    if (isHttpsRequest()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
     header(
         "Content-Security-Policy: default-src 'self'; " .
         "script-src 'self' 'wasm-unsafe-eval'; " .

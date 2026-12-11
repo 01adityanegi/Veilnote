@@ -493,7 +493,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         </div>
       </div>
       <div class="sheet-list">
-        ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="share-friend">${iconSvg('sparkles')}<span>Share with Friend (+15 pts)</span></button>` : ''}
+        ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="share-friend">${iconSvg('share-2')}<span>Share with Friend</span></button>` : ''}
         ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="move-vault">${iconSvg('eye-off')}<span>Move to Safe Folder (Password)</span></button>` : ''}
         <button type="button" class="sheet-action" data-act="remind">${iconSvg('bell')}<span>Set reminder</span></button>
         <button type="button" class="sheet-action" data-act="copy-plain">${iconSvg('copy')}<span>Copy as plain text</span></button>
@@ -562,16 +562,14 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         showToast('Cover removed');
         return;
       } else if (act === 'share-friend') {
-        const email = prompt('Enter friend email to share this note with:');
-        if (!email) return;
-        try {
-          await persistNote();
-          await shareNoteWithFriend(note, email);
-          closeBottomSheet();
-          showToast(`Shared with ${email} (+15 pts)`);
-        } catch (err) {
-          showToast(err.message);
+        if (note.vault_id) {
+          showToast('Safe Folder notes cannot be shared.');
+          return;
         }
+        await persistNote();
+        closeBottomSheet();
+        const { openShareModal } = await import('./social/share.js');
+        await openShareModal('note', note);
         return;
       } else if (act === 'move-vault') {
         const pw = prompt('Enter Safe Folder password:');

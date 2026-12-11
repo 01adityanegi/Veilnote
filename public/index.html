@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/assets/css/components.css">
   <link rel="stylesheet" href="/assets/css/editor.css">
   <link rel="stylesheet" href="/assets/css/board.css">
+  <link rel="stylesheet" href="/assets/css/social.css">
   <link rel="stylesheet" href="/assets/css/print.css" media="print">
 </head>
 <body>
@@ -27,6 +28,17 @@
         <div>
           <h1 class="brand-title" id="screen-title">Veilnote</h1>
           <div class="brand-tagline">Write openly. Hide quietly.</div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-header-notifications" class="icon-btn" aria-label="Notifications">
+            <svg class="icon"><use href="#icon-bell"></use></svg>
+          </button>
+          <button type="button" id="btn-header-profile" class="icon-btn" aria-label="Profile and Privacy">
+            <svg class="icon"><use href="#icon-user"></use></svg>
+          </button>
+          <button type="button" id="btn-header-settings" class="icon-btn" aria-label="Settings">
+            <svg class="icon"><use href="#icon-settings"></use></svg>
+          </button>
         </div>
       </div>
 
@@ -103,9 +115,9 @@
         <svg class="icon"><use href="#icon-pen-tool"></use></svg>
         <span>Board</span>
       </button>
-      <button type="button" class="nav-item" data-tab="settings">
-        <svg class="icon"><use href="#icon-settings"></use></svg>
-        <span>Settings</span>
+      <button type="button" class="nav-item" data-tab="social">
+        <svg class="icon"><use href="#icon-users"></use></svg>
+        <span>Social</span>
       </button>
     </nav>
   </div>
