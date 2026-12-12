@@ -59,62 +59,86 @@ def ensure_dirs():
 
 def mark_svg(variant="dark", bg_radius=16, maskable=False, size=64, tint=None):
     """
-    Concept 1: Folded Veil Page.
-    Safe zone for maskable: inner 80% (scale 0.68 around center 32,32).
+    Studio-grade layered iOS app icon: Folded Veil Page.
+    Uses solid dimensional planes (not thin wireframes) so it reads crisply at 16px and 1024px.
+    Safe zone for maskable: inner 72% around center (32, 32).
     """
     is_light = variant == "light"
     is_mono = variant == "mono"
     is_transparent = variant in ("transparent", "mono")
 
-    bg_fill = LIGHT_BG if is_light else DARK_BG
-    if tint == "amber":
-        bg_fill = "#1A1510"
+    bg_top = "#181E2C"
+    bg_bot = "#0B0E14"
+    if is_light:
+        bg_top = "#FFFFFF"
+        bg_bot = "#EDE8DF"
+    elif tint == "amber":
+        bg_top = "#231B12"
+        bg_bot = "#100C08"
     elif tint == "indigo":
-        bg_fill = "#12162B"
+        bg_top = "#181F3D"
+        bg_bot = "#0C1022"
 
-    ind_a = INDIGO_LIGHT_START if is_light else INDIGO_START
-    ind_b = INDIGO_LIGHT_END if is_light else INDIGO_END
-    amb = AMBER_LIGHT if is_light else AMBER
-
-    if is_mono:
-        stroke_main = "currentColor"
-        stroke_fold = "currentColor"
-        veil_fill = "currentColor"
-        veil_opacity = "0.22"
-    else:
-        stroke_main = "url(#vn-indigo)"
-        stroke_fold = amb
-        veil_fill = "url(#vn-indigo)"
-        veil_opacity = "0.28"
+    ind_a = INDIGO_LIGHT_START if is_light else "#8B9BFF"
+    ind_b = INDIGO_LIGHT_END if is_light else "#4D5EFF"
+    amb_a = "#F0C78E" if not is_light else "#D99B4E"
+    amb_b = "#D49B54" if not is_light else "#B37428"
+    page_top = "#FFFFFF" if is_light else "#252D3F"
+    page_bot = "#F5F2EB" if is_light else "#1A202E"
+    page_stroke = "rgba(79,91,213,0.22)" if is_light else "rgba(124,140,255,0.28)"
 
     transform = ' transform="translate(32,32) scale(0.72) translate(-32,-32)"' if maskable else ""
-    bg_rect = "" if is_transparent else f'<rect width="64" height="64" rx="{bg_radius}" fill="url(#vn-bg)"/>'
-    if is_light and not is_transparent:
-        bg_rect = f'<rect width="64" height="64" rx="{bg_radius}" fill="{bg_fill}"/>'
-    elif tint and not is_transparent:
-        bg_rect = f'<rect width="64" height="64" rx="{bg_radius}" fill="{bg_fill}"/>'
 
-    defs = ""
-    if not is_mono:
-        defs = f"""<defs>
-    <linearGradient id="vn-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{DARK_BG_TOP}"/>
-      <stop offset="100%" stop-color="{DARK_BG}"/>
+    if is_mono:
+        return f"""<svg width="{size}" height="{size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g{transform}>
+    <path d="M17 13.5C17 11.567 18.567 10 20.5 10H37.5L47 19.5V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V13.5Z" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/>
+    <path d="M37.5 10V17.5C37.5 18.6046 38.3954 19.5 39.5 19.5H47L37.5 10Z" fill="currentColor"/>
+    <path d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V34.5Z" fill="currentColor" fill-opacity="0.32"/>
+  </g>
+</svg>
+"""
+
+    bg_layer = ""
+    if not is_transparent:
+        rim = "rgba(255,255,255,0.09)" if not is_light else "rgba(26,29,35,0.08)"
+        bg_layer = (
+            f'<rect width="64" height="64" rx="{bg_radius}" fill="url(#vn-bg)"/>'
+            f'<rect x="0.75" y="0.75" width="62.5" height="62.5" rx="{max(0, bg_radius - 1)}" stroke="{rim}" stroke-width="1.5"/>'
+        )
+
+    return f"""<svg width="{size}" height="{size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="vn-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{bg_top}"/>
+      <stop offset="100%" stop-color="{bg_bot}"/>
     </linearGradient>
-    <linearGradient id="vn-indigo" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+    <linearGradient id="vn-page" x1="17" y1="10" x2="47" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{page_top}"/>
+      <stop offset="100%" stop-color="{page_bot}"/>
+    </linearGradient>
+    <linearGradient id="vn-indigo" x1="17" y1="28" x2="47" y2="54" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="{ind_a}"/>
       <stop offset="100%" stop-color="{ind_b}"/>
     </linearGradient>
-  </defs>"""
-
-    return f"""<svg width="{size}" height="{size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-  {defs}
-  {bg_rect}
+    <linearGradient id="vn-amber" x1="37" y1="10" x2="47" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{amb_a}"/>
+      <stop offset="100%" stop-color="{amb_b}"/>
+    </linearGradient>
+  </defs>
+  {bg_layer}
   <g{transform}>
-    <path d="M18 14C18 12.8954 18.8954 12 20 12H37L46 21V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V14Z" stroke="{stroke_main}" stroke-width="3.2" stroke-linejoin="round"/>
-    <path d="M37 12V19C37 20.1046 37.8954 21 39 21H46" stroke="{stroke_fold}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M18 35C25 30 39 40 46 33V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V35Z" fill="{veil_fill}" fill-opacity="{veil_opacity}"/>
-    <path d="M18 35C25 30 39 40 46 33" stroke="{stroke_fold}" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Elevated Page Body -->
+    <path d="M17 13.5C17 11.567 18.567 10 20.5 10H37.5L47 19.5V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V13.5Z" fill="url(#vn-page)" stroke="{page_stroke}" stroke-width="1.2"/>
+    <!-- Subtle ruled lines on open upper half -->
+    <rect x="22.5" y="18.5" width="11" height="2.4" rx="1.2" fill="{ind_a}" fill-opacity="0.45"/>
+    <rect x="22.5" y="24" width="15" height="2.4" rx="1.2" fill="{ind_a}" fill-opacity="0.28"/>
+    <!-- Dimensional Folded Corner -->
+    <path d="M37.5 10V17.5C37.5 18.6046 38.3954 19.5 39.5 19.5H47L37.5 10Z" fill="url(#vn-amber)"/>
+    <!-- Layered Veil Wave (subtle V-dip) -->
+    <path d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V34.5Z" fill="url(#vn-indigo)"/>
+    <!-- Amber Veil Crest -->
+    <path d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32" stroke="url(#vn-amber)" stroke-width="2.2" stroke-linecap="round"/>
   </g>
 </svg>
 """

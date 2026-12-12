@@ -1,21 +1,36 @@
 <svg width="260" height="64" viewBox="0 0 260 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <g transform="translate(4,8) scale(0.75)">
       <defs>
-    <linearGradient id="vn-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#141923"/>
-      <stop offset="100%" stop-color="#0E1116"/>
+    <linearGradient id="vn-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EDE8DF"/>
     </linearGradient>
-    <linearGradient id="vn-indigo" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+    <linearGradient id="vn-page" x1="17" y1="10" x2="47" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F5F2EB"/>
+    </linearGradient>
+    <linearGradient id="vn-indigo" x1="17" y1="28" x2="47" y2="54" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#4F5BD5"/>
       <stop offset="100%" stop-color="#3E48B8"/>
     </linearGradient>
+    <linearGradient id="vn-amber" x1="37" y1="10" x2="47" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D99B4E"/>
+      <stop offset="100%" stop-color="#B37428"/>
+    </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#F7F5F0"/>
+  <rect width="64" height="64" rx="14" fill="url(#vn-bg)"/><rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13" stroke="rgba(26,29,35,0.08)" stroke-width="1.5"/>
   <g>
-    <path d="M18 14C18 12.8954 18.8954 12 20 12H37L46 21V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V14Z" stroke="url(#vn-indigo)" stroke-width="3.2" stroke-linejoin="round"/>
-    <path d="M37 12V19C37 20.1046 37.8954 21 39 21H46" stroke="#C58B3E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M18 35C25 30 39 40 46 33V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V35Z" fill="url(#vn-indigo)" fill-opacity="0.28"/>
-    <path d="M18 35C25 30 39 40 46 33" stroke="#C58B3E" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Elevated Page Body -->
+    <path d="M17 13.5C17 11.567 18.567 10 20.5 10H37.5L47 19.5V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V13.5Z" fill="url(#vn-page)" stroke="rgba(79,91,213,0.22)" stroke-width="1.2"/>
+    <!-- Subtle ruled lines on open upper half -->
+    <rect x="22.5" y="18.5" width="11" height="2.4" rx="1.2" fill="#4F5BD5" fill-opacity="0.45"/>
+    <rect x="22.5" y="24" width="15" height="2.4" rx="1.2" fill="#4F5BD5" fill-opacity="0.28"/>
+    <!-- Dimensional Folded Corner -->
+    <path d="M37.5 10V17.5C37.5 18.6046 38.3954 19.5 39.5 19.5H47L37.5 10Z" fill="url(#vn-amber)"/>
+    <!-- Layered Veil Wave (subtle V-dip) -->
+    <path d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V34.5Z" fill="url(#vn-indigo)"/>
+    <!-- Amber Veil Crest -->
+    <path d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32" stroke="url(#vn-amber)" stroke-width="2.2" stroke-linecap="round"/>
   </g>
   </g>
   <text x="64" y="34" fill="#1A1D23" font-family="Fraunces, Georgia, serif" font-size="26" font-weight="600" letter-spacing="-0.02em">Veilnote</text>
