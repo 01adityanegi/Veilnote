@@ -1,15 +1,12 @@
 <svg width="96" height="96" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="vn-intro-mark">
   <defs>
-    <linearGradient id="vn-intro-indigo" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7C8CFF"/>
-      <stop offset="100%" stop-color="#5B6CFF"/>
+    <linearGradient id="vn-a-ind" x1="14" y1="10" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B9BFF"/>
+      <stop offset="100%" stop-color="#4D5EFF"/>
     </linearGradient>
-    <clipPath id="vn-intro-veil-clip">
-      <rect class="vn-veil-reveal" x="16" y="28" width="32" height="26"/>
-    </clipPath>
   </defs>
-  <path class="vn-path-page" d="M18 14C18 12.8954 18.8954 12 20 12H37L46 21V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V14Z" stroke="url(#vn-intro-indigo)" stroke-width="3.2" stroke-linejoin="round"/>
-  <path class="vn-path-fold" d="M37 12V19C37 20.1046 37.8954 21 39 21H46" stroke="#E6B87A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path class="vn-path-veil-fill" clip-path="url(#vn-intro-veil-clip)" d="M18 35C25 30 39 40 46 33V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V35Z" fill="url(#vn-intro-indigo)" fill-opacity="0.30"/>
-  <path class="vn-path-veil-line" d="M18 35C25 30 39 40 46 33" stroke="#E6B87A" stroke-width="2.4" stroke-linecap="round"/>
+  <rect width="64" height="64" rx="15" fill="#0E1116" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+  <path class="vn-i-page" pathLength="1" d="M14 16C14 12.6863 16.6863 10 20 10H23.5L32 28.5L40.5 10H44C47.3137 10 50 12.6863 50 16V31.5C43 28 37.5 37.5 32 39.5C26.5 37.5 21 28 14 31.5V16Z" fill="url(#vn-a-ind)" fill-opacity="0.20" stroke="url(#vn-a-ind)" stroke-width="2.8" stroke-linejoin="round"/>
+  <path class="vn-i-veil-fill" d="M14 35.5C21 31 26.5 41.5 32 43.5C37.5 41.5 43 31 50 35.5V48C50 51.3137 47.3137 54 44 54H20C16.6863 54 14 51.3137 14 48V35.5Z" fill="url(#vn-a-ind)"/>
+  <path class="vn-i-veil-line" pathLength="1" d="M14 35.5C21 31 26.5 41.5 32 43.5C37.5 41.5 43 31 50 35.5" stroke="#E6B87A" stroke-width="2.8" stroke-linecap="round"/>
 </svg>

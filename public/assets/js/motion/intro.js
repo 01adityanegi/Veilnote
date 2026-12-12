@@ -29,24 +29,15 @@ export function playLaunchIntro({ isFirstLaunch = false, forceFull = false, onCo
     <div class="vn-intro-center">
       <svg class="vn-intro-svg" width="88" height="88" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <defs>
-          <linearGradient id="vn-i-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#181E2C"/>
-            <stop offset="100%" stop-color="#0B0E14"/>
-          </linearGradient>
-          <linearGradient id="vn-i-ind" x1="17" y1="28" x2="47" y2="54" gradientUnits="userSpaceOnUse">
+          <linearGradient id="vn-i-ind" x1="14" y1="10" x2="50" y2="54" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="#8B9BFF"/>
             <stop offset="100%" stop-color="#4D5EFF"/>
           </linearGradient>
-          <linearGradient id="vn-i-amb" x1="37" y1="10" x2="47" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#F0C78E"/>
-            <stop offset="100%" stop-color="#D49B54"/>
-          </linearGradient>
         </defs>
-        <rect width="64" height="64" rx="16" fill="url(#vn-i-bg)" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
-        <path class="vn-i-page" pathLength="1" d="M17 13.5C17 11.567 18.567 10 20.5 10H37.5L47 19.5V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V13.5Z" fill="#212838" stroke="url(#vn-i-ind)" stroke-width="1.8" stroke-linejoin="round"/>
-        <path class="vn-i-fold" pathLength="1" d="M37.5 10V17.5C37.5 18.6046 38.3954 19.5 39.5 19.5H47L37.5 10Z" fill="url(#vn-i-amb)" stroke="url(#vn-i-amb)" stroke-width="1"/>
-        <path class="vn-i-veil-fill" d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32V50.5C47 52.433 45.433 54 43.5 54H20.5C18.567 54 17 52.433 17 50.5V34.5Z" fill="url(#vn-i-ind)"/>
-        <path class="vn-i-veil-line" pathLength="1" d="M17 34.5C23.5 29.5 29 41.5 34.5 38C40 34.5 42.5 30 47 32" stroke="url(#vn-i-amb)" stroke-width="2.2" stroke-linecap="round"/>
+        <rect width="64" height="64" rx="15" fill="#0E1116" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+        <path class="vn-i-page" pathLength="1" d="M14 16C14 12.6863 16.6863 10 20 10H23.5L32 28.5L40.5 10H44C47.3137 10 50 12.6863 50 16V31.5C43 28 37.5 37.5 32 39.5C26.5 37.5 21 28 14 31.5V16Z" fill="url(#vn-i-ind)" fill-opacity="0.20" stroke="url(#vn-i-ind)" stroke-width="2.8" stroke-linejoin="round"/>
+        <path class="vn-i-veil-fill" d="M14 35.5C21 31 26.5 41.5 32 43.5C37.5 41.5 43 31 50 35.5V48C50 51.3137 47.3137 54 44 54H20C16.6863 54 14 51.3137 14 48V35.5Z" fill="url(#vn-i-ind)"/>
+        <path class="vn-i-veil-line" pathLength="1" d="M14 35.5C21 31 26.5 41.5 32 43.5C37.5 41.5 43 31 50 35.5" stroke="#E6B87A" stroke-width="2.8" stroke-linecap="round"/>
       </svg>
       <div class="vn-intro-wordmark" aria-label="Veilnote">${letters}</div>
       <div class="vn-intro-tagline">Write openly. Hide quietly.</div>
