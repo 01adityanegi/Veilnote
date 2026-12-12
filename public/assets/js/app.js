@@ -30,6 +30,7 @@ import {
   setHapticsEnabled,
 } from './motion/index.js';
 import { initTabBarMotion, initFabMotion, initCollapsingHeader } from './motion/nav.js';
+import { attachPullToRefresh } from './motion/lists.js';
 
 let activeTab = 'notes';
 let searchDebounce = null;
@@ -139,6 +140,13 @@ async function init() {
   initTabBarMotion(document.querySelector('.bottom-nav'));
   initFabMotion(document.getElementById('fab-container'));
   initCollapsingHeader(document.getElementById('app-header'));
+  attachPullToRefresh(document.getElementById('main-content'), {
+    onRefresh: async () => {
+      if (navigator.onLine) await flushSyncQueue().catch(() => {});
+      await renderActiveTab();
+      showToast('Refreshed');
+    },
+  });
   bindSearch();
   bindFab();
   initVaultSecurityListeners();

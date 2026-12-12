@@ -24,9 +24,10 @@
 
 .social-segmented {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   overflow-x: auto;
-  padding: 4px 0 12px;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 2px 12px;
   scrollbar-width: none;
 }
 
@@ -35,6 +36,8 @@
 }
 
 .seg-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
   min-height: 40px;
   padding: 0 14px;
   border-radius: var(--radius-pill);

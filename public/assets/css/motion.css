@@ -151,13 +151,14 @@
 
 .nav-pill-indicator {
   position: absolute;
-  top: 6px;
+  top: 0;
   left: 0;
   width: 44px;
   height: 3px;
   border-radius: var(--radius-pill);
   background: var(--accent);
   pointer-events: none;
+  z-index: 2;
 }
 
 .sheet-handle {

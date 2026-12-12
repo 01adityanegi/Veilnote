@@ -5,6 +5,7 @@
 import { idbPut, idbGet, getSetting, uuid } from '../core/idb.js';
 import { enqueueChange } from '../core/sync.js';
 import { saveVaultNote, moveNoteToVault, moveNoteToActiveVault, isVaultUnlocked, listVaultRecords, createVault } from '../core/vault.js';
+import { attachEdgeSwipeBack } from '../motion/nav.js';
 import { openReminderSheet } from './reminders.js';
 import { getRandomCover } from './media.js';
 import { shareNoteWithFriend, awardPoints } from './social.js';
@@ -538,6 +539,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
       </div>
       <div class="sheet-list">
         ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="share-friend">${iconSvg('share-2')}<span>Share with Friend</span></button>` : ''}
+        ${!note.vault_id && typeof navigator.share === 'function' ? `<button type="button" class="sheet-action" data-act="share-native">${iconSvg('share-2')}<span>Share via device sheet</span></button>` : ''}
         ${!note.vault_id ? `<button type="button" class="sheet-action" data-act="move-vault">${iconSvg('eye-off')}<span>Move to Safe Folder (Password)</span></button>` : ''}
         <button type="button" class="sheet-action" data-act="remind">${iconSvg('bell')}<span>Set reminder</span></button>
         <button type="button" class="sheet-action" data-act="copy-plain">${iconSvg('copy')}<span>Copy as plain text</span></button>
@@ -614,6 +616,12 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         closeBottomSheet();
         const { openShareModal } = await import('./social/share.js');
         await openShareModal('note', note);
+        return;
+      } else if (act === 'share-native') {
+        try {
+          await navigator.share({ title: currentTitle || 'Veilnote', text: currentPlain });
+          closeBottomSheet();
+        } catch {}
         return;
       } else if (act === 'move-vault') {
         clearTimeout(saveTimer);
@@ -730,8 +738,13 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     openBottomSheet('Note options', wrap);
   });
 
+  const detachEdgeSwipe = attachEdgeSwipeBack(overlay, {
+    onBack: () => closeEditor(),
+  });
+
   const closeEditor = async ({ skipPersist = false } = {}) => {
     clearTimeout(saveTimer);
+    detachEdgeSwipe();
     if (activeDictation) {
       try { activeDictation.stop(); } catch {}
       activeDictation = null;

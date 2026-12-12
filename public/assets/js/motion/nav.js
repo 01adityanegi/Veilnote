@@ -20,7 +20,9 @@ export function initTabBarMotion(navEl) {
 
   function positionPill(activeBtn, animate = true) {
     if (!activeBtn) return;
-    const x = activeBtn.offsetLeft + activeBtn.offsetWidth / 2 - 22;
+    const navRect = navEl.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    const x = btnRect.left - navRect.left + btnRect.width / 2 - 22;
     if (!animate || isReducedMotion()) {
       pill.style.transition = 'none';
       pill.style.transform = `translate3d(${x}px, 0, 0)`;
@@ -30,8 +32,7 @@ export function initTabBarMotion(navEl) {
     pill.style.transform = `translate3d(${x}px, 0, 0)`;
   }
 
-  const current = navEl.querySelector('.nav-item.is-active');
-  positionPill(current, false);
+  requestAnimationFrame(() => positionPill(navEl.querySelector('.nav-item.is-active'), false));
 
   navEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.nav-item[data-tab]');

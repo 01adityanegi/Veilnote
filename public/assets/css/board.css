@@ -23,6 +23,33 @@
   padding-top: env(safe-area-inset-top);
 }
 
+@media (max-width: 640px) {
+  .board-workspace {
+    height: calc(100dvh - 205px);
+    min-height: 300px;
+  }
+
+  .board-topbar {
+    gap: 4px;
+  }
+
+  .board-pill {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .board-dock {
+    left: 6px !important;
+    right: 6px !important;
+    bottom: 6px !important;
+    width: auto !important;
+    transform: none !important;
+    max-width: calc(100% - 12px);
+    overflow-x: auto;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 560px) {
   .board-workspace {
     height: calc(100dvh - 110px);

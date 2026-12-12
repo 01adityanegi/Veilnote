@@ -163,8 +163,19 @@ button:focus:not(:focus-visible) {
   color: var(--text-muted);
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: contain;
+}
+
 .main-content {
-  padding: 14px 16px 24px;
+  padding: 14px 16px calc(var(--nav-height) + env(safe-area-inset-bottom) + 28px);
+}
+
+@media (max-width: 360px) {
+  .notes-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 /* View Transitions */
