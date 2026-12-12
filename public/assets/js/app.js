@@ -36,6 +36,7 @@ let activeTab = 'notes';
 let searchDebounce = null;
 
 async function init() {
+  navigator.storage?.persist?.().catch(() => {});
   await loadIconSprite();
 
   const [theme, fontSize, reduceMotion, reduceTransparency, hapticsEnabled, introSeen, onboardingCompleted] = await Promise.all([

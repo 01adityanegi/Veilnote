@@ -15,13 +15,16 @@ export function attachDrag(el, opts = {}) {
     edgeOnly = false,
     edgeWidth = 24,
     lockThreshold = 8,
+    preserveTouchAction = false,
     onStart,
     onMove,
     onEnd,
   } = opts;
 
-  if (axis === 'x') el.style.touchAction = 'pan-y';
-  else if (axis === 'y') el.style.touchAction = 'pan-x';
+  if (!preserveTouchAction) {
+    if (axis === 'x') el.style.touchAction = 'pan-y';
+    else if (axis === 'y') el.style.touchAction = 'pan-x';
+  }
 
   let activeId = null;
   let startX = 0;

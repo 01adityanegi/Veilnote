@@ -166,9 +166,12 @@ button:focus:not(:focus-visible) {
 html {
   -webkit-text-size-adjust: 100%;
   overscroll-behavior-y: contain;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .main-content {
+  touch-action: pan-y;
   padding: 14px 16px calc(var(--nav-height) + env(safe-area-inset-bottom) + 28px);
 }
 

@@ -177,8 +177,10 @@ export function attachPullToRefresh(scrollEl, { onRefresh, threshold = 72 } = {}
 
   return attachDrag(scrollEl, {
     axis: 'y',
+    preserveTouchAction: true,
     onStart: () => {
-      if (refreshing || scrollEl.scrollTop > 0) return false;
+      const topY = window.scrollY || document.documentElement.scrollTop || scrollEl.scrollTop || 0;
+      if (refreshing || topY > 2) return false;
       return true;
     },
     onMove: ({ dy }) => {
