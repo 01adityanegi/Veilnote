@@ -4,7 +4,7 @@
 
 import { idbPut, idbGet, getSetting, uuid } from '../core/idb.js';
 import { enqueueChange } from '../core/sync.js';
-import { saveVaultNote, moveNoteToVault } from '../core/vault.js';
+import { saveVaultNote, moveNoteToVault, moveNoteToActiveVault, isVaultUnlocked, listVaultRecords, createVault } from '../core/vault.js';
 import { openReminderSheet } from './reminders.js';
 import { getRandomCover } from './media.js';
 import { shareNoteWithFriend, awardPoints } from './social.js';
@@ -83,6 +83,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         <span class="save-indicator" id="ed-save-state">Saved</span>
         <button type="button" id="ed-undo" aria-label="Undo">${iconSvg('undo-2')}</button>
         <button type="button" id="ed-redo" aria-label="Redo">${iconSvg('redo-2')}</button>
+        <button type="button" id="ed-voice" aria-label="Voice dictation">${iconSvg('mic')}</button>
         <button type="button" id="ed-ai" aria-label="AI tools">${iconSvg('sparkles')}</button>
         <button type="button" id="ed-pin" aria-label="Pin note" style="color:${note.pinned ? 'var(--accent-warm)' : 'var(--text-muted)'}">
           ${iconSvg(note.pinned ? 'pin' : 'pin-off')}
@@ -115,6 +116,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
       <button type="button" data-fmt="link" aria-label="Insert link">${iconSvg('link')}</button>
       <button type="button" data-fmt="hr" aria-label="Divider">${iconSvg('minus')}</button>
       <button type="button" data-fmt="image" aria-label="Insert image">${iconSvg('image')}</button>
+      <button type="button" data-fmt="voice" aria-label="Voice dictation">${iconSvg('mic')}</button>
     </div>
     <input type="file" id="ed-img-input" accept="image/*" class="hidden">
   `;
@@ -229,11 +231,53 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     }
   });
 
+  let activeDictation = null;
+  const toggleVoiceDictation = () => {
+    const voiceBtn = document.getElementById('ed-voice');
+    const tbVoiceBtn = toolbarEl.querySelector('button[data-fmt="voice"]');
+    if (activeDictation) {
+      try { activeDictation.stop(); } catch {}
+      activeDictation = null;
+      voiceBtn?.classList.remove('is-listening-pulse');
+      tbVoiceBtn?.classList.remove('is-listening-pulse');
+      return;
+    }
+    voiceBtn?.classList.add('is-listening-pulse');
+    tbVoiceBtn?.classList.add('is-listening-pulse');
+    showToast('Listening... speak now');
+    activeDictation = startVoiceDictation({
+      onResult: (txt) => {
+        pushUndo();
+        surfaceEl.focus();
+        document.execCommand('insertText', false, `${txt} `);
+        scheduleSave();
+      },
+      onError: (err) => {
+        showToast(String(err));
+      },
+      onEnd: () => {
+        activeDictation = null;
+        voiceBtn?.classList.remove('is-listening-pulse');
+        tbVoiceBtn?.classList.remove('is-listening-pulse');
+      },
+    });
+    if (!activeDictation) {
+      voiceBtn?.classList.remove('is-listening-pulse');
+      tbVoiceBtn?.classList.remove('is-listening-pulse');
+    }
+  };
+
+  document.getElementById('ed-voice')?.addEventListener('click', toggleVoiceDictation);
+
   // Toolbar formatting
   toolbarEl.addEventListener('pointerdown', (e) => {
     const btn = e.target.closest('button[data-fmt]');
     if (!btn) return;
     e.preventDefault();
+    if (btn.dataset.fmt === 'voice') {
+      toggleVoiceDictation();
+      return;
+    }
     applyFormat(btn.dataset.fmt);
   });
 
@@ -572,18 +616,51 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         await openShareModal('note', note);
         return;
       } else if (act === 'move-vault') {
-        const pw = prompt('Enter Safe Folder password:');
-        if (!pw) return;
-        try {
-          note.title = currentTitle;
-          note.body = sanitizeHtml(currentHtml);
-          await moveNoteToVault(note, pw);
-          closeBottomSheet();
-          closeEditor();
-          showToast('Moved to Safe Folder');
-        } catch (err) {
-          showToast(err.message);
+        clearTimeout(saveTimer);
+        note.title = currentTitle;
+        note.body = sanitizeHtml(currentHtml);
+        if (isVaultUnlocked()) {
+          try {
+            const moved = await moveNoteToActiveVault(note);
+            note.vault_id = moved.vault_id;
+            closeBottomSheet();
+            await closeEditor({ skipPersist: true });
+            showToast('Moved to Safe Folder');
+          } catch (err) {
+            showToast(err.message);
+          }
+          return;
         }
+        const vaults = await listVaultRecords();
+        const needsCreate = vaults.length === 0;
+        const form = document.createElement('form');
+        form.style.cssText = 'display:grid;gap:12px;';
+        form.innerHTML = `
+          <p style="margin:0;font-size:var(--text-sm);color:var(--text-muted);">
+            ${needsCreate ? 'Create a Safe Folder password to protect this note:' : 'Enter your Safe Folder password to move this note:'}
+          </p>
+          <input type="password" id="mv-vault-pw" class="search-input" placeholder="${needsCreate ? 'Choose Safe Folder password' : 'Safe Folder password'}" required autocomplete="off">
+          <button type="submit" class="btn btn-primary">${needsCreate ? 'Create & Move' : 'Move to Safe Folder'}</button>
+        `;
+        openBottomSheet('Move to Safe Folder', form);
+        form.querySelector('#mv-vault-pw')?.focus();
+        form.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const pw = form.querySelector('#mv-vault-pw')?.value?.trim() || '';
+          if (!pw) return;
+          try {
+            if (needsCreate) {
+              await createVault('Safe Folder', pw);
+            }
+            const moved = await moveNoteToVault(note, pw);
+            note.vault_id = moved.vault_id;
+            closeBottomSheet();
+            await closeEditor({ skipPersist: true });
+            showToast('Moved to Safe Folder');
+          } catch (err) {
+            showToast(err.message || 'Could not move to Safe Folder');
+          }
+        });
         return;
       } else if (act === 'remind') {
         closeBottomSheet();
@@ -653,9 +730,15 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     openBottomSheet('Note options', wrap);
   });
 
-  const closeEditor = async () => {
+  const closeEditor = async ({ skipPersist = false } = {}) => {
     clearTimeout(saveTimer);
-    await persistNote();
+    if (activeDictation) {
+      try { activeDictation.stop(); } catch {}
+      activeDictation = null;
+    }
+    if (!skipPersist) {
+      await persistNote();
+    }
     detachToolbar();
     window.visualViewport?.removeEventListener('resize', onViewportResize);
     overlay.classList.add('hidden');
@@ -663,7 +746,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     onSavedOrClosed?.();
   };
 
-  document.getElementById('ed-back').addEventListener('click', closeEditor);
+  document.getElementById('ed-back').addEventListener('click', () => closeEditor());
 }
 
 function renderTagChips(tags) {

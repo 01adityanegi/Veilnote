@@ -400,6 +400,50 @@ function bindFab() {
     } else if (act === 'new-task') {
       document.querySelector('.nav-item[data-tab="tasks"]')?.click();
       setTimeout(() => document.getElementById('task-quick-input')?.focus(), 180);
+    } else if (act === 'open-vault') {
+      (async () => {
+        if (isVaultUnlocked()) {
+          if (activeTab !== 'notes') switchTab('notes');
+          else renderNotesScreen(document.getElementById('main-content'));
+          return;
+        }
+        const { listVaultRecords, createVault } = await import('./core/vault.js');
+        const { openBottomSheet, closeBottomSheet } = await import('./ui/components.js');
+        const vaults = await listVaultRecords();
+        const needsCreate = vaults.length === 0;
+        const form = document.createElement('form');
+        form.style.cssText = 'display:grid;gap:12px;';
+        form.innerHTML = `
+          <p style="margin:0;font-size:var(--text-sm);color:var(--text-muted);">
+            ${needsCreate ? 'Set a password to create your encrypted Safe Folder:' : 'Enter your Safe Folder password to open hidden notes:'}
+          </p>
+          <input type="password" id="fab-vault-pw" class="search-input" placeholder="Safe Folder password" required autocomplete="off">
+          <button type="submit" class="btn btn-primary">${needsCreate ? 'Create Safe Folder' : 'Unlock Safe Folder'}</button>
+        `;
+        openBottomSheet('Safe Folder', form);
+        form.querySelector('#fab-vault-pw')?.focus();
+        form.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const pw = form.querySelector('#fab-vault-pw')?.value?.trim() || '';
+          if (!pw) return;
+          try {
+            if (needsCreate) {
+              await createVault('Safe Folder', pw);
+            }
+            const ok = await tryUnlockByKeyword(pw);
+            if (!ok) {
+              showToast('Incorrect Safe Folder password');
+              return;
+            }
+            closeBottomSheet();
+            if (activeTab !== 'notes') switchTab('notes');
+            else renderNotesScreen(document.getElementById('main-content'));
+            showToast('Safe Folder unlocked');
+          } catch (err) {
+            showToast(err.message || 'Could not open Safe Folder');
+          }
+        });
+      })();
     } else if (act === 'new-habit') {
       openNewHabitSheet(() => {
         if (activeTab === 'habits') renderActiveTab();

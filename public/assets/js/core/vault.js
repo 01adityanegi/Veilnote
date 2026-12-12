@@ -262,7 +262,18 @@ export async function moveNoteToVault(plainNote, password) {
   };
   await idbPut('notes', cipherRecord);
   await enqueueChange('note', cipherRecord.id, 'update', cipherRecord);
+  if (activeVault && activeVault.id === targetVault.id) {
+    await reloadUnlockedNotes();
+  }
   return cipherRecord;
+}
+
+export async function moveNoteToActiveVault(plainNote) {
+  if (!activeVault) throw new Error('Safe Folder is locked.');
+  return saveVaultNote({
+    ...plainNote,
+    version: (plainNote.version || 1) + 1,
+  });
 }
 
 export function lockVault(reason = 'manual') {
