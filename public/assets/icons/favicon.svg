@@ -1,0 +1,19 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="vn-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0E1116"/>
+    </linearGradient>
+    <linearGradient id="vn-indigo" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C8CFF"/>
+      <stop offset="100%" stop-color="#5B6CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#vn-bg)"/>
+  <g>
+    <path d="M18 14C18 12.8954 18.8954 12 20 12H37L46 21V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V14Z" stroke="url(#vn-indigo)" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M37 12V19C37 20.1046 37.8954 21 39 21H46" stroke="#E6B87A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M18 35C25 30 39 40 46 33V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V35Z" fill="url(#vn-indigo)" fill-opacity="0.28"/>
+    <path d="M18 35C25 30 39 40 46 33" stroke="#E6B87A" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+</svg>

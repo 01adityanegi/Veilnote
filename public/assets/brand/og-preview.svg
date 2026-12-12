@@ -1,0 +1,32 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="og-glow" cx="50%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#5B6CFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0E1116" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#0E1116"/>
+  <rect width="1200" height="630" fill="url(#og-glow)"/>
+  <g transform="translate(520,125) scale(2.5)">
+      <defs>
+    <linearGradient id="vn-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0E1116"/>
+    </linearGradient>
+    <linearGradient id="vn-indigo" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C8CFF"/>
+      <stop offset="100%" stop-color="#5B6CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="20" fill="url(#vn-bg)"/>
+  <g>
+    <path d="M18 14C18 12.8954 18.8954 12 20 12H37L46 21V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V14Z" stroke="url(#vn-indigo)" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M37 12V19C37 20.1046 37.8954 21 39 21H46" stroke="#E6B87A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M18 35C25 30 39 40 46 33V50C46 51.1046 45.1046 52 44 52H20C18.8954 52 18 51.1046 18 50V35Z" fill="url(#vn-indigo)" fill-opacity="0.28"/>
+    <path d="M18 35C25 30 39 40 46 33" stroke="#E6B87A" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  </g>
+  <text x="600" y="365" text-anchor="middle" fill="#E8ECF1" font-family="Fraunces, Georgia, serif" font-size="76" font-weight="600" letter-spacing="-0.025em">Veilnote</text>
+  <text x="600" y="425" text-anchor="middle" fill="#8A96A6" font-family="Inter, sans-serif" font-size="28" font-weight="500">Write openly. Hide quietly.</text>
+  <text x="600" y="510" text-anchor="middle" fill="#E6B87A" font-family="Inter, sans-serif" font-size="20" font-weight="500" letter-spacing="0.06em">PRIVATE NOTES · TASKS · RITUALS · WHITEBOARD</text>
+</svg>

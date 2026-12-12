@@ -92,4 +92,41 @@ final class AdminController
             'live_paintings' => $livePaintings,
         ]);
     }
+
+    public static function notificationsStats(PDO $pdo, string $adminId): void
+    {
+        AdminMiddleware::requireAdmin($pdo, $adminId);
+        $counts = $pdo->query(
+            "SELECT
+               SUM(status = 'sent') AS sent,
+               SUM(status = 'delivered') AS delivered,
+               SUM(status = 'opened') AS opened,
+               SUM(status = 'failed') AS failed
+             FROM reminder_occurrences"
+        )->fetch() ?: [];
+        $expiredSubs = (int) $pdo->query('SELECT COUNT(*) FROM push_subscriptions WHERE active = 0')->fetchColumn();
+        $avgLatency = (int) ($pdo->query(
+            "SELECT COALESCE(AVG(TIMESTAMPDIFF(SECOND, fire_at_utc, delivered_at)), 0)
+             FROM reminder_occurrences
+             WHERE delivered_at IS NOT NULL"
+        )->fetchColumn() ?: 0);
+        $lastErrors = $pdo->query(
+            "SELECT id, occurrence_id, event_type, http_status, error_code, created_at
+             FROM notification_log
+             WHERE error_code IS NOT NULL
+             ORDER BY created_at DESC
+             LIMIT 100"
+        )->fetchAll();
+
+        jsonResponse([
+            'ok' => true,
+            'sent' => (int) ($counts['sent'] ?? 0),
+            'delivered' => (int) ($counts['delivered'] ?? 0),
+            'opened' => (int) ($counts['opened'] ?? 0),
+            'failed' => (int) ($counts['failed'] ?? 0),
+            'expired_subscriptions' => $expiredSubs,
+            'avg_delivery_latency_sec' => $avgLatency,
+            'last_100_errors' => $lastErrors,
+        ]);
+    }
 }

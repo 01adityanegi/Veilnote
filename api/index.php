@@ -62,6 +62,17 @@ $route = '/' . trim((string) $route, '/');
 try {
     $pdo = Database::getConnection();
 
+    // Token-authenticated / secret-protected push endpoints (called from closed SW or external cron pinger)
+    if ($route === '/push/ack' && $method === 'POST') {
+        PushController::ack($pdo);
+    }
+    if ($route === '/push/action' && $method === 'POST') {
+        PushController::action($pdo);
+    }
+    if ($route === '/cron/dispatch-reminders' && $method === 'POST') {
+        PushController::cronDispatch($pdo);
+    }
+
     // Public auth routes (CSRF still verified for state-changing except initial login/register?
     // Actually client fetches /api/auth/csrf or /api/auth/me first so CSRF is always enforced!)
     CsrfMiddleware::verify();
@@ -341,6 +352,9 @@ try {
     if ($uriPath === '/admin/api/metrics' && $method === 'GET') {
         AdminController::metrics($pdo, $userId);
     }
+    if ($uriPath === '/admin/api/notifications-stats' && $method === 'GET') {
+        AdminController::notificationsStats($pdo, $userId);
+    }
 
     if ($route === '/auth/password' && $method === 'POST') {
         AuthController::changePassword($pdo, $userId);
@@ -409,15 +423,24 @@ try {
         }
     }
 
-    // Push Subscriptions
+    // Push Subscriptions & Health
     if ($route === '/push/vapid-key' && $method === 'GET') {
         PushController::vapidKey();
     }
     if ($route === '/push/subscribe' && $method === 'POST') {
         PushController::subscribe($pdo, $userId);
     }
-    if ($route === '/push/unsubscribe' && $method === 'POST') {
+    if ($route === '/push/unsubscribe' && ($method === 'POST' || $method === 'DELETE')) {
         PushController::unsubscribe($pdo, $userId);
+    }
+    if ($route === '/push/test' && $method === 'POST') {
+        PushController::sendTest($pdo, $userId);
+    }
+    if ($route === '/push/health' && $method === 'GET') {
+        PushController::health($pdo, $userId);
+    }
+    if ($route === '/notifications/missed' && $method === 'GET') {
+        PushController::missed($pdo, $userId);
     }
 
     // Habits

@@ -4,7 +4,7 @@
 
 import { loadIconSprite } from './ui/icons.js';
 import { emptyStateHtml, showToast } from './ui/components.js';
-import { getSetting } from './core/idb.js';
+import { getSetting, setSetting } from './core/idb.js';
 import { checkSession, verifyEmailToken, apiFetch } from './core/auth.js';
 import { flushSyncQueue, onSyncStateChange } from './core/sync.js';
 import {
@@ -23,6 +23,13 @@ import { renderHabitsScreen, openNewHabitSheet } from './modules/habits.js';
 import { renderBoardScreen } from './modules/board.js';
 import { startReminderScheduler, getMissedReminders } from './modules/reminders.js';
 import { initAppWallpaper } from './modules/media.js';
+import {
+  installUniversalPress,
+  setReducedMotionOverride,
+  setReducedTransparencyOverride,
+  setHapticsEnabled,
+} from './motion/index.js';
+import { initTabBarMotion, initFabMotion, initCollapsingHeader } from './motion/nav.js';
 
 let activeTab = 'notes';
 let searchDebounce = null;
@@ -30,12 +37,40 @@ let searchDebounce = null;
 async function init() {
   await loadIconSprite();
 
-  const [theme, fontSize] = await Promise.all([
+  const [theme, fontSize, reduceMotion, reduceTransparency, hapticsEnabled, introSeen, onboardingCompleted] = await Promise.all([
     getSetting('theme', 'auto'),
     getSetting('fontSize', 'md'),
+    getSetting('reduceMotion', null),
+    getSetting('reduceTransparency', null),
+    getSetting('hapticsEnabled', true),
+    getSetting('introSeen', false),
+    getSetting('onboardingCompleted', false),
   ]);
   applyTheme(theme);
   document.documentElement.dataset.fontSize = fontSize;
+  setReducedMotionOverride(reduceMotion);
+  setReducedTransparencyOverride(reduceTransparency);
+  setHapticsEnabled(hapticsEnabled !== false);
+  installUniversalPress(document);
+
+  const isDevRoute = location.hash === '#motion-lab' || location.hash === '#loader-gallery' || new URLSearchParams(location.search).has('dev');
+  if (!isDevRoute) {
+    import('./motion/intro.js').then(({ playLaunchIntro }) => {
+      playLaunchIntro({
+        isFirstLaunch: !introSeen,
+        onComplete: async () => {
+          if (!introSeen) await setSetting('introSeen', true);
+          if (!onboardingCompleted) {
+            const { showOnboarding } = await import('./motion/onboarding.js');
+            showOnboarding({
+              onComplete: () => setSetting('onboardingCompleted', true),
+            });
+          }
+        },
+      });
+    }).catch(() => {});
+  }
+
   await initAppWallpaper();
 
   updateConnectivityChip();
@@ -82,6 +117,8 @@ async function init() {
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'TRIGGER_SYNC') {
         flushSyncQueue();
+      } else if (event.data?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
+        import('./modules/push_client.js').then((m) => m.ensurePushSubscription()).catch(() => {});
       } else if (event.data?.type === 'SW_UPDATED' && !updateNotified) {
         updateNotified = true;
         showToast('New version ready', 'Reload', () => window.location.reload(), 8000);
@@ -99,6 +136,9 @@ async function init() {
   });
 
   bindNavigation();
+  initTabBarMotion(document.querySelector('.bottom-nav'));
+  initFabMotion(document.getElementById('fab-container'));
+  initCollapsingHeader(document.getElementById('app-header'));
   bindSearch();
   bindFab();
   initVaultSecurityListeners();
@@ -130,8 +170,20 @@ async function init() {
 
   const missed = await getMissedReminders();
   if (missed.length > 0) {
-    showToast(`${missed.length} quiet missed reminder(s)`);
+    import('./modules/push_client.js').then(({ showMissedRemindersSheet }) => {
+      showMissedRemindersSheet(
+        missed.map((m) => ({
+          occurrence_id: m.id,
+          reminder_id: m.id,
+          fire_at_utc: m.remind_at,
+          title: m.vault_id ? 'Reminder' : (m.message || 'Scheduled reminder'),
+        }))
+      );
+    }).catch(() => {
+      showToast(`${missed.length} quiet missed reminder(s)`);
+    });
   }
+  import('./modules/push_client.js').then((m) => m.ensurePushSubscription()).catch(() => {});
 
   const params = new URLSearchParams(window.location.search);
   const verifyTok = params.get('verify_token');
@@ -236,6 +288,18 @@ function bindNavigation() {
 async function renderActiveTab() {
   const main = document.getElementById('main-content');
   if (!main) return;
+
+  if (location.hash === '#motion-lab' || new URLSearchParams(location.search).get('dev') === 'motion-lab') {
+    const { renderMotionLab } = await import('./motion/motion_lab.js');
+    renderMotionLab(main);
+    return;
+  }
+
+  if (location.hash === '#loader-gallery' || new URLSearchParams(location.search).get('dev') === 'loader-gallery') {
+    const { renderLoaderGallery } = await import('./motion/loaders.js');
+    renderLoaderGallery(main);
+    return;
+  }
 
   if (activeTab === 'notes') {
     await renderNotesScreen(main);

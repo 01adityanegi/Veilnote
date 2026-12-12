@@ -12,6 +12,8 @@ import { htmlToPlainText } from './clipboard.js';
 import { semanticScore } from './ai.js';
 import { openNoteEditor } from './editor.js';
 import { getSocialOverview } from './social.js';
+import { staggerChildren } from '../motion/lists.js';
+import { animateVaultReveal } from '../motion/features.js';
 
 let activeFilter = 'all'; // 'all' | 'archived' | 'trash' | 'tag:<name>'
 let searchQuery = '';
@@ -194,6 +196,10 @@ export async function renderNotesScreen(container) {
         el.style.color = muted;
       });
     });
+    staggerChildren(grid, '.note-card');
+    if (isVaultUnlocked()) {
+      animateVaultReveal(grid, true);
+    }
     let pressTimer = null;
     let longPressed = false;
 

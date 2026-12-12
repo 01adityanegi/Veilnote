@@ -1,0 +1,92 @@
+[
+  {
+    "name": "iphone-16-pro-max",
+    "w": 1320,
+    "h": 2868,
+    "dw": 440,
+    "dh": 956,
+    "ratio": 3,
+    "dark": "/assets/splash/splash-iphone-16-pro-max-dark.png",
+    "light": "/assets/splash/splash-iphone-16-pro-max-light.png"
+  },
+  {
+    "name": "iphone-16-pro",
+    "w": 1206,
+    "h": 2622,
+    "dw": 402,
+    "dh": 874,
+    "ratio": 3,
+    "dark": "/assets/splash/splash-iphone-16-pro-dark.png",
+    "light": "/assets/splash/splash-iphone-16-pro-light.png"
+  },
+  {
+    "name": "iphone-15-pro-max",
+    "w": 1290,
+    "h": 2796,
+    "dw": 430,
+    "dh": 932,
+    "ratio": 3,
+    "dark": "/assets/splash/splash-iphone-15-pro-max-dark.png",
+    "light": "/assets/splash/splash-iphone-15-pro-max-light.png"
+  },
+  {
+    "name": "iphone-15-pro",
+    "w": 1179,
+    "h": 2556,
+    "dw": 393,
+    "dh": 852,
+    "ratio": 3,
+    "dark": "/assets/splash/splash-iphone-15-pro-dark.png",
+    "light": "/assets/splash/splash-iphone-15-pro-light.png"
+  },
+  {
+    "name": "iphone-14",
+    "w": 1170,
+    "h": 2532,
+    "dw": 390,
+    "dh": 844,
+    "ratio": 3,
+    "dark": "/assets/splash/splash-iphone-14-dark.png",
+    "light": "/assets/splash/splash-iphone-14-light.png"
+  },
+  {
+    "name": "iphone-se-3",
+    "w": 750,
+    "h": 1334,
+    "dw": 375,
+    "dh": 667,
+    "ratio": 2,
+    "dark": "/assets/splash/splash-iphone-se-3-dark.png",
+    "light": "/assets/splash/splash-iphone-se-3-light.png"
+  },
+  {
+    "name": "ipad-pro-13",
+    "w": 2064,
+    "h": 2752,
+    "dw": 1032,
+    "dh": 1376,
+    "ratio": 2,
+    "dark": "/assets/splash/splash-ipad-pro-13-dark.png",
+    "light": "/assets/splash/splash-ipad-pro-13-light.png"
+  },
+  {
+    "name": "ipad-pro-11",
+    "w": 1668,
+    "h": 2420,
+    "dw": 834,
+    "dh": 1210,
+    "ratio": 2,
+    "dark": "/assets/splash/splash-ipad-pro-11-dark.png",
+    "light": "/assets/splash/splash-ipad-pro-11-light.png"
+  },
+  {
+    "name": "ipad-air-11",
+    "w": 1640,
+    "h": 2360,
+    "dw": 820,
+    "dh": 1180,
+    "ratio": 2,
+    "dark": "/assets/splash/splash-ipad-air-11-dark.png",
+    "light": "/assets/splash/splash-ipad-air-11-light.png"
+  }
+]

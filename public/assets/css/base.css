@@ -138,6 +138,20 @@ button:focus:not(:focus-visible) {
   margin-bottom: 10px;
 }
 
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-header-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: block;
+}
+
 .brand-title {
   font-size: var(--text-lg);
   font-weight: 600;

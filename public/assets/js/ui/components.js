@@ -2,9 +2,12 @@
  * Shared UI components: Bottom Sheets, Toasts with Undo, Empty States
  */
 
+import { enhanceBottomSheet } from '../motion/sheet.js';
+
 const backdrop = () => document.getElementById('sheet-backdrop');
 const sheetTitle = () => document.getElementById('sheet-title');
 const sheetBody = () => document.getElementById('sheet-body');
+let activeSheetDetach = null;
 
 export function openBottomSheet(title, content) {
   const bd = backdrop();
@@ -22,6 +25,13 @@ export function openBottomSheet(title, content) {
 
   bd.setAttribute('aria-hidden', 'false');
   bd.classList.add('is-open');
+  activeSheetDetach?.();
+  activeSheetDetach = enhanceBottomSheet(bd, {
+    onDismiss: () => {
+      bd.classList.remove('is-open');
+      bd.setAttribute('aria-hidden', 'true');
+    },
+  });
 
   bd.onclick = (e) => {
     if (e.target === bd) closeBottomSheet();
@@ -31,6 +41,8 @@ export function openBottomSheet(title, content) {
 export function closeBottomSheet() {
   const bd = backdrop();
   if (!bd) return;
+  activeSheetDetach?.();
+  activeSheetDetach = null;
   bd.classList.remove('is-open');
   bd.setAttribute('aria-hidden', 'true');
 }

@@ -22,10 +22,15 @@ import { getAllAvailableSounds, saveCustomSoundFile, playReminderTone, fireRemin
 import { createVault, listVaultRecords, changeVaultKeyword, deleteVault, tryUnlockByKeyword } from '../core/vault.js';
 import { generateRecoveryCode } from '../core/crypto.js';
 import { CURATED_COVERS, getRandomCover, saveAppWallpaper } from './media.js';
+import { setReducedMotionOverride, setReducedTransparencyOverride, setHapticsEnabled } from '../motion/index.js';
 
 export async function renderSettingsScreen(container) {
   const theme = await getSetting('theme', 'auto');
   const fontSize = await getSetting('fontSize', 'md');
+  const reduceMotion = await getSetting('reduceMotion', null);
+  const reduceTransparency = await getSetting('reduceTransparency', null);
+  const hapticsEnabled = await getSetting('hapticsEnabled', true);
+  const appIconVariant = await getSetting('appIconVariant', 'dark');
   const pastePlain = await getSetting('pastePlainText', false);
   const defaultSound = await getSetting('defaultSound', 'chime');
   const quietEnabled = await getSetting('quietHoursEnabled', false);
@@ -81,6 +86,54 @@ export async function renderSettingsScreen(container) {
         <div class="cover-picker-grid">
           ${CURATED_COVERS.map((c) => `<img src="${c.url}" alt="${c.label}" class="cover-thumb" data-bg-url="${c.url}">`).join('')}
         </div>
+      </div>
+    </section>
+
+    <section class="card-panel">
+      <h2 style="font-size:1.1rem;margin-bottom:10px;">Motion &amp; Brand</h2>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Reduce motion</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Replace springs and parallax with short crossfades</div>
+        </div>
+        <select id="set-reduce-motion" class="btn-secondary" aria-label="Reduce motion">
+          <option value="auto" ${reduceMotion === null ? 'selected' : ''}>System</option>
+          <option value="true" ${reduceMotion === true ? 'selected' : ''}>On</option>
+          <option value="false" ${reduceMotion === false ? 'selected' : ''}>Off</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Reduce transparency</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Use solid surfaces instead of glass blur</div>
+        </div>
+        <select id="set-reduce-transparency" class="btn-secondary" aria-label="Reduce transparency">
+          <option value="auto" ${reduceTransparency === null ? 'selected' : ''}>System</option>
+          <option value="true" ${reduceTransparency === true ? 'selected' : ''}>On</option>
+          <option value="false" ${reduceTransparency === false ? 'selected' : ''}>Off</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Haptic feedback</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Subtle touch feedback on Android and iOS 17.4+</div>
+        </div>
+        <input type="checkbox" id="set-haptics" ${hapticsEnabled !== false ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--accent);" aria-label="Haptic feedback">
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">App icon style</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Updates header &amp; tab icon (installed home screen icon requires re-add)</div>
+        </div>
+        <select id="set-app-icon" class="btn-secondary" aria-label="App icon style">
+          <option value="dark" ${appIconVariant === 'dark' ? 'selected' : ''}>Deep Ink</option>
+          <option value="light" ${appIconVariant === 'light' ? 'selected' : ''}>Warm Paper</option>
+          <option value="amber" ${appIconVariant === 'amber' ? 'selected' : ''}>Amber Dusk</option>
+          <option value="indigo" ${appIconVariant === 'indigo' ? 'selected' : ''}>Indigo Night</option>
+        </select>
+      </div>
+      <div style="padding-top:10px;">
+        <button type="button" id="btn-replay-intro" class="btn-secondary">Replay launch intro</button>
       </div>
     </section>
 
@@ -263,6 +316,48 @@ export async function renderSettingsScreen(container) {
     document.documentElement.dataset.fontSize = val;
   });
 
+  document.getElementById('set-reduce-motion')?.addEventListener('change', async (e) => {
+    const raw = e.target.value;
+    const val = raw === 'auto' ? null : raw === 'true';
+    await setSetting('reduceMotion', val);
+    setReducedMotionOverride(val);
+    showToast('Motion preference updated');
+  });
+
+  document.getElementById('set-reduce-transparency')?.addEventListener('change', async (e) => {
+    const raw = e.target.value;
+    const val = raw === 'auto' ? null : raw === 'true';
+    await setSetting('reduceTransparency', val);
+    setReducedTransparencyOverride(val);
+    showToast('Transparency preference updated');
+  });
+
+  document.getElementById('set-haptics')?.addEventListener('change', async (e) => {
+    const enabled = e.target.checked;
+    await setSetting('hapticsEnabled', enabled);
+    setHapticsEnabled(enabled);
+  });
+
+  document.getElementById('set-app-icon')?.addEventListener('change', async (e) => {
+    const variant = e.target.value;
+    await setSetting('appIconVariant', variant);
+    const map = {
+      dark: '/assets/brand/mark-dark.svg',
+      light: '/assets/brand/mark-light.svg',
+      amber: '/assets/brand/alt/icon-amber-512.png',
+      indigo: '/assets/brand/alt/icon-indigo-512.png',
+    };
+    const mark = document.getElementById('brand-header-mark');
+    if (mark) mark.src = map[variant] || map.dark;
+    showToast('In-app icon updated');
+  });
+
+  document.getElementById('btn-replay-intro')?.addEventListener('click', () => {
+    import('../motion/intro.js').then(({ playLaunchIntro }) => {
+      playLaunchIntro({ forceFull: true });
+    });
+  });
+
   document.getElementById('inp-bg-upload')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -380,11 +475,8 @@ export async function renderSettingsScreen(container) {
     }, false);
   });
   document.getElementById('btn-health-check')?.addEventListener('click', async () => {
-    const h = await runNotificationHealthCheck();
-    const out = document.getElementById('health-check-out');
-    if (out) {
-      out.textContent = `Permission: ${h.permission} | Service Worker: ${h.swReady ? 'active' : 'inactive'} | Triggers API: ${h.triggersSupported ? 'supported' : 'fallback'}${h.isIos && !h.isStandalone ? ' | iOS: Add to Home Screen for push' : ''}`;
-    }
+    const { openNotificationHealthCheck } = await import('./notification_health.js');
+    openNotificationHealthCheck();
   });
 
   document.getElementById('set-autolock')?.addEventListener('change', async (e) => {
