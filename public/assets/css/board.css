@@ -127,6 +127,7 @@
   width: 1400px;
   height: 1800px;
   transform-origin: 0 0;
+  touch-action: none;
   background-color: #FFFFFF;
 }
 
@@ -247,7 +248,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .board-swatch-row {
@@ -255,7 +257,13 @@
   align-items: center;
   gap: 8px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   padding: 2px 0;
+}
+
+.board-swatch-row::-webkit-scrollbar {
+  display: none;
 }
 
 .board-swatch {

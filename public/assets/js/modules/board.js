@@ -28,7 +28,15 @@ let recentColors = ['#111827', '#4F5BD5', '#248255', '#D93838'];
 let activeSize = 6;
 let activeOpacity = 1;
 let activeStabilizer = 30;
-let toolbarCollapsed = false;
+let toolbarCollapsed = typeof window !== 'undefined' && window.innerWidth <= 640;
+let saveBoardTimer = null;
+
+function scheduleBoardSave() {
+  clearTimeout(saveBoardTimer);
+  saveBoardTimer = setTimeout(() => {
+    saveCurrentBoard();
+  }, 250);
+}
 
 export async function renderBoardScreen(container) {
   const boards = (await idbGetAll('boards')).filter((b) => !b.deleted_at && !b.vault_id);
@@ -196,6 +204,8 @@ export async function renderBoardScreen(container) {
   };
 
   wrapEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.board-topbar, .board-toolbar-sheet')) return;
+    if (e.pointerType !== 'mouse') e.preventDefault();
     if (e.pointerType === 'pen') stylusActive = true;
     if (stylusActive && e.pointerType === 'touch' && (e.width > 30 || e.height > 30)) return;
 
@@ -206,15 +216,6 @@ export async function renderBoardScreen(container) {
       maxTouchesInGesture = 1;
       gestureStartTime = Date.now();
       gestureMoved = false;
-
-      const now = Date.now();
-      if (now - lastTapTime < 280 && e.pointerType !== 'pen') {
-        centerPaper();
-        applyTransform();
-        lastTapTime = 0;
-        return;
-      }
-      lastTapTime = now;
 
       const pt = toCanvasCoords(e.clientX, e.clientY);
 
@@ -282,6 +283,7 @@ export async function renderBoardScreen(container) {
 
   wrapEl.addEventListener('pointermove', (e) => {
     if (!activePointers.has(e.pointerId)) return;
+    if (e.pointerType !== 'mouse') e.preventDefault();
     const prev = activePointers.get(e.pointerId);
     if (Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 4) gestureMoved = true;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
@@ -294,7 +296,7 @@ export async function renderBoardScreen(container) {
         panX += mid.x - lastPinchMid.x;
         panY += mid.y - lastPinchMid.y;
       }
-      if (lastPinchDist && dist > 10) {
+      if (lastPinchDist && lastPinchDist > 24 && dist > 24 && Math.abs(dist - lastPinchDist) > 1.5) {
         const nextZoom = Math.min(4, Math.max(0.25, zoom * (dist / lastPinchDist)));
         const rect = wrapEl.getBoundingClientRect();
         const cx = mid.x - rect.left;
@@ -316,23 +318,30 @@ export async function renderBoardScreen(container) {
     }
 
     if (drawingStroke) {
+      const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
       const pts = drawingStroke.points;
-      const prevPt = pts[pts.length - 1];
-      const nextPt = { x: pt.x, y: pt.y, p: e.pressure || 0.5, tx: e.tiltX || 0, ty: e.tiltY || 0, t: Date.now() };
-      pts.push(nextPt);
-
-      // Fast O(1) incremental live stroke segment draw (zero lag!)
-      liveCtx.save();
       liveCtx.lineCap = 'round';
       liveCtx.lineJoin = 'round';
       liveCtx.strokeStyle = drawingStroke.brush === 'eraser_pixel' ? '#FFFFFF' : drawingStroke.color;
       liveCtx.globalAlpha = drawingStroke.brush === 'highlighter' ? 0.35 : drawingStroke.opacity;
-      liveCtx.lineWidth = Math.max(1, drawingStroke.size * (drawingStroke.brush === 'pen' ? 0.55 + nextPt.p * 0.9 : 1));
-      liveCtx.beginPath();
-      liveCtx.moveTo(prevPt.x, prevPt.y);
-      liveCtx.lineTo(nextPt.x, nextPt.y);
-      liveCtx.stroke();
-      liveCtx.restore();
+
+      for (const ev of events) {
+        const cpt = toCanvasCoords(ev.clientX, ev.clientY);
+        const last = pts[pts.length - 1];
+        if (Math.hypot(cpt.x - last.x, cpt.y - last.y) < 0.75) continue;
+        const nextPt = { x: cpt.x, y: cpt.y, p: ev.pressure || 0.5, tx: ev.tiltX || 0, ty: ev.tiltY || 0, t: Date.now() };
+        const prev2 = pts.length >= 2 ? pts[pts.length - 2] : last;
+        const mid1x = (prev2.x + last.x) * 0.5;
+        const mid1y = (prev2.y + last.y) * 0.5;
+        const mid2x = (last.x + nextPt.x) * 0.5;
+        const mid2y = (last.y + nextPt.y) * 0.5;
+        pts.push(nextPt);
+        liveCtx.lineWidth = Math.max(1, drawingStroke.size * (drawingStroke.brush === 'pen' ? 0.55 + nextPt.p * 0.9 : 1));
+        liveCtx.beginPath();
+        liveCtx.moveTo(mid1x, mid1y);
+        liveCtx.quadraticCurveTo(last.x, last.y, mid2x, mid2y);
+        liveCtx.stroke();
+      }
     }
   });
 
@@ -352,11 +361,17 @@ export async function renderBoardScreen(container) {
     if (drawingStroke) {
       liveCtx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
       drawingStroke.points = stabilizePoints(drawingStroke.points, activeStabilizer);
-      getActiveLayer().strokes.push(drawingStroke);
+      const layer = getActiveLayer();
+      layer.strokes.push(drawingStroke);
       pushUndoSnapshot();
+      const hasUpperLayers = currentBoard.layers.slice(activeLayerIndex + 1).some((l) => l.visible && (l.strokes?.length || 0) > 0);
+      if (hasUpperLayers || drawingStroke.brush === 'eraser_pixel' || (layer.opacity ?? 1) < 1) {
+        redrawAll();
+      } else {
+        renderStroke(ctx, drawingStroke, layer.opacity ?? 1);
+      }
       drawingStroke = null;
-      redrawAll();
-      saveCurrentBoard();
+      scheduleBoardSave();
     }
   };
 
