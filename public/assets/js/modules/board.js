@@ -318,7 +318,8 @@ export async function renderBoardScreen(container) {
     }
 
     if (drawingStroke) {
-      const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+      const rawEvents = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+      const events = rawEvents && rawEvents.length > 0 ? rawEvents : [e];
       const pts = drawingStroke.points;
       liveCtx.lineCap = 'round';
       liveCtx.lineJoin = 'round';
@@ -368,7 +369,7 @@ export async function renderBoardScreen(container) {
       if (hasUpperLayers || drawingStroke.brush === 'eraser_pixel' || (layer.opacity ?? 1) < 1) {
         redrawAll();
       } else {
-        renderStroke(ctx, drawingStroke, layer.opacity ?? 1);
+        renderVectorStroke(ctx, drawingStroke);
       }
       drawingStroke = null;
       scheduleBoardSave();
@@ -377,6 +378,7 @@ export async function renderBoardScreen(container) {
 
   wrapEl.addEventListener('pointerup', endPointer);
   wrapEl.addEventListener('pointercancel', endPointer);
+  wrapEl.addEventListener('lostpointercapture', endPointer);
 
   document.getElementById('bd-toolbar')?.addEventListener('click', (e) => {
     const toolBtn = e.target.closest('button[data-tool]');
