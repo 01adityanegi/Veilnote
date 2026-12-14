@@ -1,6 +1,6 @@
 /* Veilnote Hand-Written Service Worker */
 
-const CACHE_VERSION = 'veilnote-v28';
+const CACHE_VERSION = 'veilnote-v29';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',

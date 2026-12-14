@@ -51,6 +51,7 @@ export async function saveCustomSoundFile(file) {
 
 let schedulerTimer = null;
 let openTargetCallback = null;
+const firingIds = new Set();
 
 export async function playReminderTone(soundId = 'chime') {
   if (!soundId || soundId === 'silent') return;
@@ -130,19 +131,25 @@ export async function checkDueReminders() {
   const quiet = quietEnabled && isWithinQuietHours(now, quietStart, quietEnd);
 
   for (const r of reminders) {
-    if (r.status !== 'scheduled') continue;
+    if (r.status !== 'scheduled' || firingIds.has(r.id)) continue;
     const dueMs = new Date(r.snoozed_until || r.remind_at).getTime();
     if (Number.isNaN(dueMs) || dueMs > nowMs) continue;
 
     // If overdue by more than 2 minutes (app was closed), mark as missed quietly
     if (nowMs - dueMs > 120000) {
       r.status = 'missed';
+      r.snoozed_until = null;
       r.updated_at = now.toISOString();
       await idbPut('reminders', r);
       continue;
     }
 
-    await fireReminder(r, quiet);
+    firingIds.add(r.id);
+    try {
+      await fireReminder(r, quiet);
+    } finally {
+      firingIds.delete(r.id);
+    }
   }
 }
 
@@ -170,10 +177,12 @@ export async function fireReminder(r, quiet = false) {
           try {
             await reg.showNotification('Veilnote', {
               body: bodyText,
-              icon: '/assets/icons/icon-192.svg',
+              icon: '/assets/icons/notification-icon.png',
+              badge: '/assets/icons/notification-badge.png',
               tag: `veilnote-rem-${r.id}`,
+              renotify: true,
               vibrate: r.vibrate ? [120, 60, 120] : undefined,
-              data: { reminderId: r.id, targetType: isVault ? 'vault' : r.target_type, targetId: isVault ? null : r.target_id },
+              data: { reminderId: r.id, targetType: isVault ? 'vault' : r.target_type, targetId: isVault ? null : r.target_id, url: '/' },
               actions: [
                 { action: 'done', title: 'Done' },
                 { action: 'snooze', title: 'Snooze 10m' },
@@ -184,7 +193,8 @@ export async function fireReminder(r, quiet = false) {
             // Some browsers reject 'actions' on showNotification; retry without actions
             await reg.showNotification('Veilnote', {
               body: bodyText,
-              icon: '/assets/icons/icon-192.svg',
+              icon: '/assets/icons/notification-icon.png',
+              badge: '/assets/icons/notification-badge.png',
               tag: `veilnote-rem-${r.id}`,
             });
             shown = true;
@@ -199,7 +209,7 @@ export async function fireReminder(r, quiet = false) {
       try {
         const notif = new Notification('Veilnote', {
           body: bodyText,
-          icon: '/assets/icons/icon-192.svg',
+          icon: '/assets/icons/notification-icon.png',
           tag: `veilnote-rem-${r.id}`,
         });
         notif.onclick = () => {
@@ -410,7 +420,8 @@ export async function openReminderSheet({ targetType = 'note', targetId, vaultId
         const reg = await navigator.serviceWorker.ready;
         await reg.showNotification('Veilnote', {
           body: vaultId ? 'You have a reminder' : (reminder.message || 'Scheduled reminder'),
-          icon: '/assets/icons/icon-192.svg',
+          icon: '/assets/icons/notification-icon.png',
+          badge: '/assets/icons/notification-badge.png',
           tag: `veilnote-rem-${reminder.id}`,
           showTrigger: new TimestampTrigger(new Date(remindAtIso).getTime()),
         });

@@ -186,7 +186,29 @@ async function init() {
           reminder_id: m.id,
           fire_at_utc: m.remind_at,
           title: m.vault_id ? 'Reminder' : (m.message || 'Scheduled reminder'),
-        }))
+        })),
+        {
+          onDone: async (occId) => {
+            const { idbGet, idbPut } = await import('./core/idb.js');
+            const rem = await idbGet('reminders', occId);
+            if (rem) {
+              rem.status = 'done';
+              rem.updated_at = new Date().toISOString();
+              await idbPut('reminders', rem);
+            }
+          },
+          onReschedule: async (occId, mins = 10) => {
+            const { idbGet, idbPut } = await import('./core/idb.js');
+            const rem = await idbGet('reminders', occId);
+            if (rem) {
+              rem.status = 'scheduled';
+              rem.snoozed_until = new Date(Date.now() + mins * 60000).toISOString();
+              rem.updated_at = new Date().toISOString();
+              await idbPut('reminders', rem);
+              showToast(`Snoozed for ${mins} minutes`);
+            }
+          },
+        }
       );
     }).catch(() => {
       showToast(`${missed.length} quiet missed reminder(s)`);

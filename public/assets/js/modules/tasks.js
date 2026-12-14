@@ -178,31 +178,10 @@ export async function renderTasksScreen(container) {
     const parsed = parseNaturalTask(raw);
     const priority = document.getElementById('task-quick-priority').value;
 
-    // Attach to first non-deleted note or create a default Inbox note
-    let targetNoteId = [...notesMap.keys()][0];
-    if (!targetNoteId) {
-      targetNoteId = uuid();
-      const nowIso = new Date().toISOString();
-      await idbPut('notes', {
-        id: targetNoteId,
-        vault_id: null,
-        title: 'Tasks Inbox',
-        body: '',
-        tags: ['tasks'],
-        pinned: 0,
-        color: '',
-        archived: 0,
-        created_at: nowIso,
-        updated_at: nowIso,
-        deleted_at: null,
-        version: 1,
-      });
-    }
-
     const nowIso = new Date().toISOString();
     const task = {
       id: uuid(),
-      note_id: targetNoteId,
+      note_id: null,
       parent_task_id: null,
       text: parsed.text,
       done: 0,
