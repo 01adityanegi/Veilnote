@@ -2,7 +2,7 @@
  * Veilnote Settings & Account Screen
  */
 
-import { getSetting, setSetting, idbGetAll, idbPut } from '../core/idb.js';
+import { getSetting, setSetting, idbGetAll, idbPut, listPreUpgradeSnapshots, restorePreUpgradeSnapshot } from '../core/idb.js';
 import { flushSyncQueue, getSyncOverview } from '../core/sync.js';
 import {
   getCurrentUser,
@@ -14,13 +14,20 @@ import {
   evaluatePasswordStrength,
   checkUsernameAvailability,
   forgotPassword,
+  apiFetch,
+  setLocalPasscode,
+  hasLocalPasscode,
+  getOrCreateDeviceId,
 } from '../core/auth.js';
 import { iconSvg } from '../ui/icons.js';
 import { showToast, escapeHtml } from '../ui/components.js';
 import { htmlToMarkdown, compressImageFile } from './clipboard.js';
 import { getAllAvailableSounds, saveCustomSoundFile, playReminderTone, fireReminder, runNotificationHealthCheck } from './reminders.js';
-import { createVault, listVaultRecords, changeVaultKeyword, deleteVault, tryUnlockByKeyword } from '../core/vault.js';
+import { createVault, listVaultRecords, changeVaultKeyword, deleteVault, tryUnlockByKeyword, isVaultUnlocked } from '../core/vault.js';
 import { generateRecoveryCode } from '../core/crypto.js';
+import { createBackupDownload, parseBackupFile, importBackupData } from '../core/backup.js';
+import { runOfflineReadinessAudit, fixOfflineReadiness, cleanupNonUserCaches, formatBytes } from '../core/offline.js';
+import { showRestoreProgressModal, showCantSignInModal, generateAndShowVaultRecoveryCode, unlockVaultWithRecoveryCode } from './recovery.js';
 import { CURATED_COVERS, getRandomCover, saveAppWallpaper } from './media.js';
 import { setReducedMotionOverride, setReducedTransparencyOverride, setHapticsEnabled } from '../motion/index.js';
 
@@ -69,6 +76,49 @@ export async function renderSettingsScreen(container) {
           <option value="md" ${fontSize === 'md' ? 'selected' : ''}>Default</option>
           <option value="lg" ${fontSize === 'lg' ? 'selected' : ''}>Large</option>
         </select>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Accent color</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Choose your primary highlight palette</div>
+        </div>
+        <select id="set-accent-color" class="btn-secondary" aria-label="Accent color">
+          <option value="indigo">Indigo (Default)</option>
+          <option value="emerald">Emerald</option>
+          <option value="amber">Amber</option>
+          <option value="rose">Rose</option>
+          <option value="slate">Slate</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Calm mode</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Softens accent color and minimizes motion</div>
+        </div>
+        <input type="checkbox" id="set-calm-mode" style="width:22px;height:22px;accent-color:var(--accent);" aria-label="Calm mode">
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Note card density</div>
+        </div>
+        <select id="set-note-density" class="btn-secondary" aria-label="Note card density">
+          <option value="comfortable">Comfortable</option>
+          <option value="compact">Compact</option>
+          <option value="list">List</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Editor reading width</div>
+        </div>
+        <select id="set-reading-width" class="btn-secondary" aria-label="Editor reading width">
+          <option value="narrow">Narrow</option>
+          <option value="standard">Standard</option>
+          <option value="wide">Wide</option>
+        </select>
+      </div>
+      <div style="margin-top:8px;">
+        <a href="#component-gallery" class="btn-secondary" style="text-decoration:none;font-size:0.8rem;">Open Component Gallery</a>
       </div>
       <div style="padding-top:12px;border-top:1px solid color-mix(in srgb, var(--border) 60%, transparent);">
         <div style="font-weight:500;margin-bottom:4px;">App background picture</div>
@@ -242,7 +292,10 @@ export async function renderSettingsScreen(container) {
             <span>Create as decoy folder (includes harmless sample notes)</span>
           </label>
           <button type="submit" class="btn-primary">Create Safe Folder</button>
-        </form>
+          <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <button type="button" id="btn-cant-signin" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.8rem;">Can't sign in?</button>
+      </div>
+    </form>
         <div id="recovery-code-box" style="margin-top:10px;font-size:0.75rem;color:var(--accent-warm);"></div>
         <div id="vaults-list-box" style="margin-top:12px;">
           ${renderVaultListHtml(vaultRecords)}
@@ -261,6 +314,50 @@ export async function renderSettingsScreen(container) {
       </div>
       <div style="margin-top:10px;">
         <button type="button" id="btn-clear-ai-cache" class="btn-secondary">Clear local AI model cache</button>
+      </div>
+    </section>
+
+    <section class="card-panel" id="voice-flow-settings">
+      <h2 style="font-size:1.1rem;margin-bottom:10px;">Voice Flow</h2>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Hands-free tap mode</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Off = Hold-to-talk (release to insert). On = Tap to toggle.</div>
+        </div>
+        <input type="checkbox" id="set-voice-handsfree" style="width:22px;height:22px;accent-color:var(--accent);" aria-label="Hands-free tap mode">
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Raw transcript</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Skip filler removal and smart formatting</div>
+        </div>
+        <input type="checkbox" id="set-voice-raw" style="width:22px;height:22px;accent-color:var(--accent);" aria-label="Raw transcript">
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Left-hand mode</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Anchor floating Flow pill on the bottom-left</div>
+        </div>
+        <input type="checkbox" id="set-voice-lefthand" style="width:22px;height:22px;accent-color:var(--accent);" aria-label="Left-hand mode">
+      </div>
+      <div class="setting-row">
+        <div>
+          <div style="font-weight:500;">Writing tone</div>
+        </div>
+        <select id="set-voice-tone" class="text-input" style="width:auto;" aria-label="Writing tone">
+          <option value="natural">Natural</option>
+          <option value="formal">Formal</option>
+          <option value="casual">Casual</option>
+          <option value="bullets">Bullet points</option>
+        </select>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+        <div style="font-weight:600;font-size:0.85rem;margin-bottom:6px;">Personal dictionary</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="text" id="vf-dict-spoken" class="text-input" placeholder="Spoken phrase" style="max-width:160px;">
+          <input type="text" id="vf-dict-term" class="text-input" placeholder="Preferred spelling" style="max-width:160px;">
+          <button type="button" id="btn-add-vf-dict" class="btn-secondary">Add word</button>
+        </div>
       </div>
     </section>
 
@@ -288,10 +385,55 @@ export async function renderSettingsScreen(container) {
           </div>
         </details>
       ` : ''}
+      <div id="offline-ready-slot" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <span style="font-weight:600;font-size:0.9rem;">Offline Ready Check</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btn-offline-audit" class="btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Check offline ready</button>
+            <button type="button" id="btn-safe-cleanup" class="btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Clean optional caches</button>
+          </div>
+        </div>
+        <div id="offline-audit-results" style="font-size:0.78rem;color:var(--text-muted);">Tap "Check offline ready" to verify assets, storage quota, and service worker status.</div>
+      </div>
     </section>
 
     <section class="card-panel" id="account-panel">
       ${user ? renderSignedInAccount(user) : renderAuthForm()}
+    </section>
+
+    <section class="card-panel" id="backup-recovery-box">
+      <h2 style="font-size:1.1rem;margin-bottom:8px;">Backup &amp; Recovery</h2>
+      <p style="margin:0 0 10px;font-size:0.8rem;color:var(--text-muted);" id="backup-last-status">
+        ${syncInfo.lastSyncAt ? `Last backed up: ${escapeHtml(syncInfo.lastSyncAt)}` : 'Local backups include notes, tasks, habits, boards, and encrypted Safe Folder items.'}
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" id="btn-backup-now" class="btn-secondary">Back up now</button>
+        <button type="button" id="btn-export-zip" class="btn-secondary">Export ZIP</button>
+        <button type="button" id="btn-export-json" class="btn-secondary">Export JSON</button>
+        ${user ? '<button type="button" id="btn-verify-restore" class="btn-secondary">Verify &amp; restore from cloud</button>' : ''}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <label class="btn-secondary" for="input-import-backup" style="cursor:pointer;">
+          <span>Import backup (.zip / .json)</span>
+          <input type="file" id="input-import-backup" accept=".zip,.json,application/zip,application/json" style="display:none;">
+        </label>
+        <select id="import-backup-mode" class="text-input" style="width:auto;min-width:140px;" aria-label="Import mode">
+          <option value="merge">Merge with existing</option>
+          <option value="replace">Replace local (auto-snapshot first)</option>
+        </select>
+      </div>
+      <div id="import-preview-box" style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;"></div>
+      <div style="padding-top:10px;border-top:1px solid var(--border);margin-top:10px;">
+        <div style="font-weight:600;font-size:0.875rem;margin-bottom:4px;">Offline device passcode</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:8px;">Unlock this device offline (useful for Google-only accounts). Brand-new devices need internet once to sign in.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="password" id="local-passcode-input" class="text-input" placeholder="4-32 character passcode" style="max-width:220px;">
+          <button type="button" id="btn-save-local-passcode" class="btn-secondary">Save local passcode</button>
+        </div>
+        <div id="local-passcode-status" style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;"></div>
+      </div>
+      <div id="vault-recovery-slot" style="margin-top:10px;"></div>
+      <div id="local-snapshots-slot" style="margin-top:10px;"></div>
     </section>
 
     <section class="card-panel">
@@ -597,6 +739,17 @@ function renderSignedInAccount(user) {
       <button type="button" id="btn-open-profile-from-settings" class="btn-primary">${iconSvg('user')}<span>My Profile &amp; Privacy</span></button>
       <button type="button" id="btn-logout" class="btn-secondary">${iconSvg('log-out')}<span>Log out</span></button>
     </div>
+    <div id="signin-methods-box" style="margin-bottom:14px;padding:12px;border-radius:var(--radius-md);background:var(--surface-2);border:1px solid var(--border);">
+      <div style="font-weight:600;font-size:0.9rem;margin-bottom:6px;">Sign-in methods</div>
+      <div id="signin-methods-body" style="font-size:0.8rem;color:var(--text-muted);">Checking linked methods...</div>
+    </div>
+    <div id="devices-box" style="margin-bottom:14px;padding:12px;border-radius:var(--radius-md);background:var(--surface-2);border:1px solid var(--border);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <span style="font-weight:600;font-size:0.9rem;">Signed-in devices</span>
+        <button type="button" id="btn-revoke-other-devices" class="btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.75rem;">Sign out other devices</button>
+      </div>
+      <div id="devices-body" style="font-size:0.8rem;color:var(--text-muted);">Loading devices...</div>
+    </div>
     <details>
       <summary style="cursor:pointer;font-size:0.875rem;color:var(--text-muted);">Change password or delete account</summary>
       <form id="form-change-pw" style="margin-top:12px;">
@@ -609,7 +762,10 @@ function renderSignedInAccount(user) {
           <input type="password" id="cp-next" class="text-input" minlength="8" required>
         </div>
         <button type="submit" class="btn-secondary">Update password</button>
-      </form>
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <button type="button" id="btn-cant-signin" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.8rem;">Can't sign in?</button>
+      </div>
+    </form>
       <form id="form-delete-acct" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
         <div class="field-group">
           <label class="field-label" for="da-pw">Password to confirm deletion</label>
@@ -620,7 +776,10 @@ function renderSignedInAccount(user) {
           <input type="text" id="da-confirm" class="text-input" placeholder="DELETE" required>
         </div>
         <button type="submit" class="btn-secondary" style="color:var(--danger);border-color:var(--danger);">Delete account</button>
-      </form>
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <button type="button" id="btn-cant-signin" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.8rem;">Can't sign in?</button>
+      </div>
+    </form>
     </details>
   `;
 }
@@ -629,6 +788,15 @@ function renderAuthForm() {
   return `
     <h2 style="font-size:1.1rem;margin-bottom:6px;">Account &amp; Profile</h2>
     <p style="margin:0 0 14px;font-size:0.8rem;color:var(--text-muted);">Veilnote works locally without an account. Sign in or create an account to sync and opt in to social features.</p>
+    <div id="google-auth-box" class="hidden" style="margin-bottom:14px;">
+      <a href="/api/auth/google/start?mode=login" id="btn-google-login" class="btn-secondary" style="width:100%;justify-content:center;gap:10px;text-decoration:none;background:#FFFFFF;color:#1F1F1F;border-color:#747775;font-weight:500;">
+        <img src="/assets/brand/google-g.svg" alt="" width="18" height="18">
+        <span>Continue with Google</span>
+      </a>
+      <div id="google-pwa-note" class="hidden" style="margin-top:6px;font-size:0.75rem;color:var(--text-muted);">
+        Installed app: Google sign-in opens in your browser and returns you to Veilnote.
+      </div>
+    </div>
     <div style="display:flex;gap:8px;margin-bottom:12px;">
       <button type="button" id="tab-auth-login" class="seg-pill is-active">Sign in</button>
       <button type="button" id="tab-auth-register" class="seg-pill">Create account</button>
@@ -680,12 +848,109 @@ function renderAuthForm() {
         <button type="button" id="btn-forgot-pw" class="btn-secondary" style="font-size:0.8rem;">Forgot password?</button>
       </div>
       <div id="auth-status-msg" style="margin-top:8px;font-size:0.8rem;color:var(--danger);"></div>
+      <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <button type="button" id="btn-cant-signin" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.8rem;">Can't sign in?</button>
+      </div>
     </form>
   `;
 }
 
 function bindAccountEvents(container, user) {
   if (user) {
+    import('../core/auth.js').then(({ apiFetch }) => {
+      apiFetch('/api/auth/methods').then((res) => {
+        const body = document.getElementById('signin-methods-body');
+        if (!body || !res?.ok) return;
+        const hasGoogle = (res.providers || []).some((p) => p.provider === 'google');
+        const gRow = (res.providers || []).find((p) => p.provider === 'google');
+        body.innerHTML = `
+          <div style="display:grid;gap:8px;">
+            <div>Email &amp; password: <strong>${res.has_password ? 'Enabled' : 'Not set'}</strong></div>
+            <div>Google: <strong>${hasGoogle ? escapeHtml(gRow?.email_at_link || 'Linked') : 'Not linked'}</strong></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              ${res.google_enabled && !hasGoogle ? '<a href="/api/auth/google/start?mode=link" class="btn-secondary" style="text-decoration:none;">Link Google</a>' : ''}
+              ${hasGoogle ? '<button type="button" id="btn-unlink-google" class="btn-secondary">Unlink Google</button>' : ''}
+              ${!res.has_password ? '<button type="button" id="btn-add-pw" class="btn-secondary">Add password</button>' : ''}
+            </div>
+          </div>
+        `;
+        document.getElementById('btn-unlink-google')?.addEventListener('click', async () => {
+          try {
+            await apiFetch('/api/auth/google/unlink', { method: 'POST', body: '{}' });
+            showToast('Google unlinked');
+            renderSettingsScreen(container);
+          } catch (err) {
+            showToast(err.message || 'Add a password first');
+          }
+        });
+        document.getElementById('btn-add-pw')?.addEventListener('click', async () => {
+          const pw = prompt('Enter a new password (min 10 chars):');
+          if (!pw) return;
+          try {
+            await apiFetch('/api/auth/set-password', { method: 'POST', body: JSON.stringify({ password: pw }) });
+            showToast('Password added');
+            renderSettingsScreen(container);
+          } catch (err) {
+            showToast(err.message || 'Could not set password');
+          }
+        });
+      }).catch(() => {
+        const body = document.getElementById('signin-methods-body');
+        if (body) body.textContent = 'Offline: sign-in methods available when online.';
+      });
+
+      apiFetch('/api/devices').then((res) => {
+        const devBody = document.getElementById('devices-body');
+        if (!devBody || !res?.ok) return;
+        const list = res.devices || [];
+        if (list.length === 0) {
+          devBody.textContent = 'No active device sessions recorded yet.';
+          return;
+        }
+        devBody.innerHTML = list.map((d) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
+            <div>
+              <strong>${escapeHtml(d.device_name || 'Browser')}</strong> ${d.is_current ? '<span class="chip">This device</span>' : ''}
+              <div style="font-size:0.72rem;color:var(--text-muted);">Last active: ${escapeHtml(d.last_active_at || '')}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-secondary" data-dev-rename="${escapeHtml(d.id)}" style="min-height:28px;padding:2px 8px;font-size:0.72rem;">Rename</button>
+              <button type="button" class="btn-secondary" data-dev-revoke="${escapeHtml(d.id)}" style="min-height:28px;padding:2px 8px;font-size:0.72rem;">Sign out</button>
+            </div>
+          </div>
+        `).join('');
+        devBody.querySelectorAll('[data-dev-rename]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const name = prompt('Device name:');
+            if (!name) return;
+            await apiFetch(`/api/devices/${btn.dataset.devRename}`, { method: 'PATCH', body: JSON.stringify({ device_name: name }) });
+            showToast('Device renamed');
+            renderSettingsScreen(container);
+          });
+        });
+        devBody.querySelectorAll('[data-dev-revoke]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            await apiFetch(`/api/devices/${btn.dataset.devRevoke}`, { method: 'DELETE' });
+            showToast('Device signed out');
+            renderSettingsScreen(container);
+          });
+        });
+      }).catch(() => {
+        const devBody = document.getElementById('devices-body');
+        if (devBody) devBody.textContent = 'Offline: device list available when online.';
+      });
+    });
+
+    document.getElementById('btn-revoke-other-devices')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/devices/revoke-other', { method: 'POST', body: '{}' });
+        showToast('Signed out all other devices');
+        renderSettingsScreen(container);
+      } catch (err) {
+        showToast(err.message || 'Could not revoke other devices');
+      }
+    });
+
     document.getElementById('btn-open-profile-from-settings')?.addEventListener('click', () => {
       document.getElementById('btn-header-profile')?.click();
     });
@@ -735,6 +1000,15 @@ function bindAccountEvents(container, user) {
   });
 
   const tabLogin = document.getElementById('tab-auth-login');
+  import('../core/auth.js').then(({ apiFetch }) => {
+    apiFetch('/api/auth/providers').then((res) => {
+      if (res?.google_enabled) {
+        document.getElementById('google-auth-box')?.classList.remove('hidden');
+        const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+        if (isStandalone) document.getElementById('google-pwa-note')?.classList.remove('hidden');
+      }
+    }).catch(() => {});
+  });
   const tabReg = document.getElementById('tab-auth-register');
   const regFields = document.getElementById('auth-register-fields');
   const consentWrap = document.getElementById('auth-consent-wrap');
@@ -858,6 +1132,237 @@ function bindAccountEvents(container, user) {
     const form = document.getElementById('auth-form');
     if (form && !form.reportValidity()) return;
     handleAuth(true);
+  });
+
+  document.getElementById('btn-cant-signin')?.addEventListener('click', () => {
+    showCantSignInModal(() => {
+      showToast('Unlocked offline');
+      renderSettingsScreen(container);
+    });
+  });
+
+  document.getElementById('btn-offline-audit')?.addEventListener('click', async () => {
+    const out = document.getElementById('offline-audit-results');
+    if (out) out.textContent = 'Checking offline readiness...';
+    const audit = await runOfflineReadinessAudit();
+    if (!out) return;
+    out.innerHTML = `
+      <div style="margin-bottom:6px;font-weight:600;color:${audit.ready ? 'var(--accent)' : 'var(--accent-warm)'};">
+        ${audit.ready ? 'Ready for full offline use' : 'Action recommended for full offline use'}
+      </div>
+      ${audit.checks.map((c) => `
+        <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--border);">
+          <span>${escapeHtml(c.label)}</span>
+          <span style="color:${c.ok ? 'var(--text)' : 'var(--danger,#ff6b6b)'};">${c.ok ? 'Pass' : 'Check'} &middot; ${escapeHtml(c.detail)}</span>
+        </div>
+      `).join('')}
+      ${audit.missingUrls.length > 0 ? `<button type="button" id="btn-fix-offline" class="btn-primary" style="margin-top:8px;min-height:34px;padding:4px 12px;">Download ${audit.missingUrls.length} missing files for offline</button>` : ''}
+    `;
+    document.getElementById('btn-fix-offline')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-fix-offline');
+      if (btn) btn.disabled = true;
+      const res = await fixOfflineReadiness(audit.missingUrls, (done, total) => {
+        if (btn) btn.textContent = `Caching ${done}/${total}...`;
+      });
+      showToast(res.ok ? 'All offline assets cached' : `Cached ${res.cached} files (${res.failed.length} failed)`);
+      document.getElementById('btn-offline-audit')?.click();
+    });
+  });
+
+  document.getElementById('btn-safe-cleanup')?.addEventListener('click', async () => {
+    const res = await cleanupNonUserCaches();
+    showToast(res.deleted.length ? `Cleared ${res.deleted.length} optional cache(s)` : 'No optional caches to clean (user notes untouched)');
+  });
+
+  Promise.all([
+    getSetting('voiceHandsFree', false),
+    getSetting('voiceRawMode', false),
+    getSetting('voiceLeftHand', false),
+    getSetting('voiceTone', 'natural'),
+  ]).then(([hf, raw, lh, tone]) => {
+    const hfEl = document.getElementById('set-voice-handsfree');
+    const rawEl = document.getElementById('set-voice-raw');
+    const lhEl = document.getElementById('set-voice-lefthand');
+    const toneEl = document.getElementById('set-voice-tone');
+    if (hfEl) hfEl.checked = Boolean(hf);
+    if (rawEl) rawEl.checked = Boolean(raw);
+    if (lhEl) lhEl.checked = Boolean(lh);
+    if (toneEl) toneEl.value = tone || 'natural';
+  });
+
+  document.getElementById('set-voice-handsfree')?.addEventListener('change', (e) => setSetting('voiceHandsFree', e.target.checked));
+  document.getElementById('set-voice-raw')?.addEventListener('change', (e) => setSetting('voiceRawMode', e.target.checked));
+  document.getElementById('set-voice-lefthand')?.addEventListener('change', (e) => setSetting('voiceLeftHand', e.target.checked));
+  document.getElementById('set-voice-tone')?.addEventListener('change', (e) => setSetting('voiceTone', e.target.value));
+  document.getElementById('btn-add-vf-dict')?.addEventListener('click', async () => {
+    const spoken = document.getElementById('vf-dict-spoken')?.value.trim();
+    const term = document.getElementById('vf-dict-term')?.value.trim();
+    if (!spoken || !term) return;
+    await idbPut('voice_dictionary', { term, spoken });
+    showToast(`Added "${term}" to dictionary`);
+  });
+
+  Promise.all([
+    getSetting('accentColor', 'indigo'),
+    getSetting('calmMode', false),
+    getSetting('noteDensity', 'comfortable'),
+    getSetting('readingWidth', 'standard'),
+  ]).then(([ac, calm, dens, rw]) => {
+    const acEl = document.getElementById('set-accent-color');
+    const calmEl = document.getElementById('set-calm-mode');
+    const densEl = document.getElementById('set-note-density');
+    const rwEl = document.getElementById('set-reading-width');
+    if (acEl) acEl.value = ac || 'indigo';
+    if (calmEl) calmEl.checked = Boolean(calm);
+    if (densEl) densEl.value = dens || 'comfortable';
+    if (rwEl) rwEl.value = rw || 'standard';
+  });
+
+  document.getElementById('set-accent-color')?.addEventListener('change', (e) => {
+    setSetting('accentColor', e.target.value);
+    document.documentElement.dataset.accent = e.target.value;
+  });
+  document.getElementById('set-calm-mode')?.addEventListener('change', (e) => {
+    setSetting('calmMode', e.target.checked);
+    document.documentElement.dataset.calm = e.target.checked ? 'true' : 'false';
+  });
+  document.getElementById('set-note-density')?.addEventListener('change', (e) => {
+    setSetting('noteDensity', e.target.value);
+    document.documentElement.dataset.density = e.target.value;
+  });
+  document.getElementById('set-reading-width')?.addEventListener('change', (e) => {
+    setSetting('readingWidth', e.target.value);
+    document.documentElement.dataset.readingWidth = e.target.value;
+  });
+
+  document.getElementById('btn-backup-now')?.addEventListener('click', async () => {
+    try {
+      await flushSyncQueue();
+      await setSetting('lastBackupAt', new Date().toISOString());
+      showToast('Backed up');
+      renderSettingsScreen(container);
+    } catch {
+      showToast('Saved locally; will sync when online');
+    }
+  });
+
+  document.getElementById('btn-export-zip')?.addEventListener('click', async () => {
+    const { filename, blob } = await createBackupDownload('zip');
+    download(filename, blob, 'application/zip');
+    showToast('ZIP backup downloaded');
+  });
+
+  document.getElementById('btn-export-json')?.addEventListener('click', async () => {
+    const { filename, blob } = await createBackupDownload('json');
+    download(filename, blob, 'application/json');
+    showToast('JSON backup downloaded');
+  });
+
+  document.getElementById('btn-verify-restore')?.addEventListener('click', () => {
+    showRestoreProgressModal();
+  });
+
+  document.getElementById('input-import-backup')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const previewEl = document.getElementById('import-preview-box');
+    try {
+      const { data, counts } = await parseBackupFile(file);
+      const mode = document.getElementById('import-backup-mode')?.value || 'merge';
+      if (previewEl) {
+        previewEl.innerHTML = `Found ${counts.notes} notes, ${counts.tasks} tasks, ${counts.habits} habits, ${counts.boards} boards. <button type="button" id="btn-confirm-import" class="btn-primary" style="margin-left:8px;min-height:30px;padding:4px 12px;">Confirm ${escapeHtml(mode)}</button>`;
+        document.getElementById('btn-confirm-import')?.addEventListener('click', async () => {
+          const res = await importBackupData(data, mode);
+          showToast(`Restored ${res.restored} items`);
+          renderSettingsScreen(container);
+        });
+      }
+    } catch (err) {
+      if (previewEl) previewEl.textContent = err.message || 'Invalid backup file';
+    }
+  });
+
+  hasLocalPasscode().then((hasPin) => {
+    const st = document.getElementById('local-passcode-status');
+    if (st && hasPin) st.textContent = 'Local passcode is configured on this device.';
+  });
+
+  document.getElementById('btn-save-local-passcode')?.addEventListener('click', async () => {
+    const pin = document.getElementById('local-passcode-input')?.value || '';
+    const st = document.getElementById('local-passcode-status');
+    try {
+      await setLocalPasscode(pin);
+      if (st) st.textContent = 'Local passcode saved.';
+      showToast('Local passcode saved');
+    } catch (err) {
+      if (st) st.textContent = err.message;
+    }
+  });
+
+  // Vault recovery code UI shown ONLY when vault is unlocked (keeps vault undiscoverable)
+  const vRecSlot = document.getElementById('vault-recovery-slot');
+  if (vRecSlot && isVaultUnlocked()) {
+    vRecSlot.innerHTML = `
+      <div style="padding:12px;border-radius:var(--radius-md);background:var(--surface-2);border:1px solid var(--border);">
+        <div style="font-weight:600;font-size:0.875rem;margin-bottom:4px;">Safe Folder Recovery Code</div>
+        <p style="font-size:0.75rem;color:var(--text-muted);margin:0 0 8px;">Without your keyword or recovery code, your Safe Folder cannot be recovered by anyone, including Veilnote and Google.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="password" id="vrec-keyword-confirm" class="text-input" placeholder="Confirm Safe Folder keyword" style="max-width:220px;">
+          <button type="button" id="btn-gen-vrec" class="btn-secondary">Generate recovery code</button>
+        </div>
+        <div id="vrec-output" style="margin-top:8px;"></div>
+      </div>
+    `;
+    document.getElementById('btn-gen-vrec')?.addEventListener('click', async () => {
+      const kw = document.getElementById('vrec-keyword-confirm')?.value || '';
+      const out = document.getElementById('vrec-output');
+      try {
+        const code = await generateAndShowVaultRecoveryCode(kw);
+        out.innerHTML = `
+          <div style="padding:10px;border-radius:var(--radius-sm);background:var(--surface-1);border:1px solid var(--border);font-family:var(--font-mono,monospace);font-size:0.9rem;">
+            <div>${escapeHtml(code)}</div>
+            <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
+              <button type="button" id="btn-copy-vrec" class="btn-secondary" style="min-height:30px;padding:2px 10px;font-size:0.75rem;">Copy</button>
+              <button type="button" id="btn-print-vrec" class="btn-secondary" style="min-height:30px;padding:2px 10px;font-size:0.75rem;">Print</button>
+              <label style="font-size:0.75rem;"><input type="checkbox" id="chk-saved-vrec"> I saved this code</label>
+            </div>
+          </div>
+        `;
+        document.getElementById('btn-copy-vrec')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(code);
+          showToast('Recovery code copied');
+        });
+        document.getElementById('btn-print-vrec')?.addEventListener('click', () => window.print());
+      } catch (err) {
+        if (out) out.textContent = err.message || 'Could not generate recovery code.';
+      }
+    });
+  }
+
+  // Local pre-upgrade snapshot restore list
+  listPreUpgradeSnapshots().then((snaps) => {
+    const slot = document.getElementById('local-snapshots-slot');
+    if (!slot || !snaps || snaps.length === 0) return;
+    slot.innerHTML = `
+      <details>
+        <summary style="cursor:pointer;font-size:0.8rem;color:var(--text-muted);">Local safety snapshots (${snaps.length})</summary>
+        <div style="margin-top:6px;">
+          ${snaps.slice(0, 5).map((s) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:0.75rem;">
+              <span>${escapeHtml(s.reason || 'snapshot')} (${escapeHtml((s.created_at || '').slice(0, 16))})</span>
+              <button type="button" class="btn-secondary" data-snap-restore="${escapeHtml(s.id)}" style="min-height:28px;padding:2px 8px;font-size:0.72rem;">Restore</button>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+    `;
+    slot.querySelectorAll('[data-snap-restore]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await restorePreUpgradeSnapshot(btn.dataset.snapRestore);
+        showToast('Local snapshot restored');
+        renderSettingsScreen(container);
+      });
+    });
   });
 }
 

@@ -4,7 +4,8 @@
 
 import { loadIconSprite } from './ui/icons.js';
 import { emptyStateHtml, showToast } from './ui/components.js';
-import { getSetting, setSetting } from './core/idb.js';
+import { getSetting, setSetting, ensurePreUpgradeSnapshot } from './core/idb.js';
+import { requestPersistentStorage } from './core/offline.js';
 import { checkSession, verifyEmailToken, apiFetch } from './core/auth.js';
 import { flushSyncQueue, onSyncStateChange } from './core/sync.js';
 import {
@@ -37,9 +38,11 @@ let searchDebounce = null;
 
 async function init() {
   navigator.storage?.persist?.().catch(() => {});
+  ensurePreUpgradeSnapshot().catch(() => {});
+  requestPersistentStorage().catch(() => {});
   await loadIconSprite();
 
-  const [theme, fontSize, reduceMotion, reduceTransparency, hapticsEnabled, introSeen, onboardingCompleted] = await Promise.all([
+  const [theme, fontSize, reduceMotion, reduceTransparency, hapticsEnabled, introSeen, onboardingCompleted, accentColor, calmMode, noteDensity, readingWidth, appLanguage] = await Promise.all([
     getSetting('theme', 'auto'),
     getSetting('fontSize', 'md'),
     getSetting('reduceMotion', null),
@@ -47,15 +50,25 @@ async function init() {
     getSetting('hapticsEnabled', true),
     getSetting('introSeen', false),
     getSetting('onboardingCompleted', false),
+    getSetting('accentColor', 'indigo'),
+    getSetting('calmMode', false),
+    getSetting('noteDensity', 'comfortable'),
+    getSetting('readingWidth', 'standard'),
+    getSetting('appLanguage', 'en'),
   ]);
   applyTheme(theme);
   document.documentElement.dataset.fontSize = fontSize;
+  document.documentElement.dataset.accent = accentColor || 'indigo';
+  document.documentElement.dataset.calm = calmMode ? 'true' : 'false';
+  document.documentElement.dataset.density = noteDensity || 'comfortable';
+  document.documentElement.dataset.readingWidth = readingWidth || 'standard';
+  import('./core/i18n.js').then((m) => m.applyLocaleDirection(appLanguage || 'en')).catch(() => {});
   setReducedMotionOverride(reduceMotion);
   setReducedTransparencyOverride(reduceTransparency);
   setHapticsEnabled(hapticsEnabled !== false);
   installUniversalPress(document);
 
-  const isDevRoute = location.hash === '#motion-lab' || location.hash === '#loader-gallery' || new URLSearchParams(location.search).has('dev');
+  const isDevRoute = location.hash === '#motion-lab' || location.hash === '#loader-gallery' || location.hash === '#component-gallery' || new URLSearchParams(location.search).has('dev');
   if (!isDevRoute) {
     import('./motion/intro.js').then(({ playLaunchIntro }) => {
       playLaunchIntro({
@@ -90,6 +103,9 @@ async function init() {
     if (state === 'offline') {
       chip.classList.add('is-offline');
       label.textContent = 'Offline';
+    } else if (state === 'paused') {
+      chip.classList.add('is-offline');
+      label.textContent = 'Sync paused';
     } else if (state === 'syncing') {
       chip.classList.remove('is-offline');
       label.textContent = 'Syncing...';
@@ -329,6 +345,12 @@ async function renderActiveTab() {
   if (location.hash === '#loader-gallery' || new URLSearchParams(location.search).get('dev') === 'loader-gallery') {
     const { renderLoaderGallery } = await import('./motion/loaders.js');
     renderLoaderGallery(main);
+    return;
+  }
+
+  if (location.hash === '#component-gallery' || new URLSearchParams(location.search).get('dev') === 'component-gallery') {
+    const { renderComponentGallery } = await import('./modules/component_gallery.js');
+    renderComponentGallery(main);
     return;
   }
 

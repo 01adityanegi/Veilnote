@@ -3,7 +3,19 @@
  */
 
 const DB_NAME = 'veilnote_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
+
+const USER_DATA_STORES = [
+  'notes',
+  'tasks',
+  'reminders',
+  'habits',
+  'habit_logs',
+  'vaults',
+  'boards',
+  'board_palettes',
+  'settings',
+];
 
 const STORES = [
   { name: 'notes', keyPath: 'id' },
@@ -20,6 +32,11 @@ const STORES = [
   { name: 'offline_auth', keyPath: 'email' },
   { name: 'social_cache', keyPath: 'key' },
   { name: 'social_queue', keyPath: 'id' },
+  // v4 additive stores
+  { name: 'pre_upgrade_snapshots', keyPath: 'id' },
+  { name: 'voice_dictionary', keyPath: 'id' },
+  { name: 'voice_snippets', keyPath: 'id' },
+  { name: 'local_passcode', keyPath: 'user_id' },
 ];
 
 let dbPromise = null;
@@ -85,6 +102,16 @@ export async function idbDelete(storeName, key) {
   });
 }
 
+export async function idbClear(storeName) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function getSetting(key, fallback = null) {
   const row = await idbGet('settings', key);
   return row ? row.value : fallback;
@@ -104,4 +131,54 @@ export function uuid() {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+const SNAPSHOT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export async function createPreUpgradeSnapshot(reason = 'v4-upgrade') {
+  const data = {};
+  for (const store of USER_DATA_STORES) {
+    data[store] = await idbGetAll(store);
+  }
+  const snap = {
+    id: uuid(),
+    reason,
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + SNAPSHOT_RETENTION_MS).toISOString(),
+    data,
+  };
+  await idbPut('pre_upgrade_snapshots', snap);
+
+  // Prune snapshots older than 30 days
+  const all = await idbGetAll('pre_upgrade_snapshots');
+  const now = Date.now();
+  for (const s of all) {
+    if (s.expires_at && new Date(s.expires_at).getTime() < now) {
+      await idbDelete('pre_upgrade_snapshots', s.id);
+    }
+  }
+  return snap;
+}
+
+export async function ensurePreUpgradeSnapshot() {
+  const existing = await idbGetAll('pre_upgrade_snapshots');
+  if (existing.some((s) => s.reason === 'v4-upgrade')) return null;
+  return createPreUpgradeSnapshot('v4-upgrade');
+}
+
+export async function listPreUpgradeSnapshots() {
+  const all = await idbGetAll('pre_upgrade_snapshots');
+  return all.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}
+
+export async function restorePreUpgradeSnapshot(snapshotId) {
+  const snap = await idbGet('pre_upgrade_snapshots', snapshotId);
+  if (!snap || !snap.data) throw new Error('Snapshot not found');
+  for (const store of USER_DATA_STORES) {
+    const rows = Array.isArray(snap.data[store]) ? snap.data[store] : [];
+    for (const row of rows) {
+      await idbPut(store, row);
+    }
+  }
+  return snap;
 }

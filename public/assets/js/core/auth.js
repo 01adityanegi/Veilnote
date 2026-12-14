@@ -329,3 +329,56 @@ export function evaluatePasswordStrength(pw) {
   const pct = Math.min(100, Math.round((score / 5) * 100));
   return { score, pct, label: labels[score], color: colors[score] };
 }
+
+export async function getOrCreateDeviceId() {
+  let devId = await getSetting('veilnoteDeviceId', null);
+  if (!devId) {
+    devId = uuid();
+    await setSetting('veilnoteDeviceId', devId);
+  }
+  return devId;
+}
+
+export async function setLocalPasscode(passcode, user = currentUser) {
+  const pin = String(passcode || '').trim();
+  if (pin.length < 4 || pin.length > 32) {
+    throw new Error('Local passcode must be 4 to 32 characters.');
+  }
+  const uid = user?.id || 'local';
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const verifier = await deriveOfflineVerifier(pin, salt);
+  await idbPut('local_passcode', {
+    id: uid,
+    saltB64: bytesToB64(salt),
+    verifierB64: bytesToB64(verifier),
+    user: user || { id: uid, email: user?.email || 'local' },
+    updatedAt: new Date().toISOString(),
+  });
+  return { ok: true };
+}
+
+export async function hasLocalPasscode(userId = currentUser?.id || 'local') {
+  const rec = await idbGet('local_passcode', userId);
+  return Boolean(rec && rec.saltB64 && rec.verifierB64);
+}
+
+export async function verifyLocalPasscode(passcode, userId = 'local') {
+  const pin = String(passcode || '').trim();
+  let rec = await idbGet('local_passcode', userId);
+  if (!rec) {
+    const all = await import('./idb.js').then((m) => m.idbGetAll('local_passcode'));
+    rec = all[0] || null;
+  }
+  if (!rec || !rec.saltB64 || !rec.verifierB64) {
+    throw new Error('No local passcode configured on this device.');
+  }
+  const salt = b64ToBytes(rec.saltB64);
+  const expected = b64ToBytes(rec.verifierB64);
+  const actual = await deriveOfflineVerifier(pin, salt);
+  if (!constantTimeEqual(actual, expected)) {
+    throw new Error('Incorrect local passcode.');
+  }
+  currentUser = { ...rec.user, offline: true };
+  return currentUser;
+}

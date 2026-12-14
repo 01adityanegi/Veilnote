@@ -7,6 +7,7 @@ import { enqueueChange } from '../core/sync.js';
 import { saveVaultNote, moveNoteToVault, moveNoteToActiveVault, isVaultUnlocked, listVaultRecords, createVault } from '../core/vault.js';
 import { attachEdgeSwipeBack } from '../motion/nav.js';
 import { openReminderSheet } from './reminders.js';
+import { mountVoiceFlowPill, hideVoiceFlowPill } from './voice_flow.js';
 import { getRandomCover } from './media.js';
 import { shareNoteWithFriend, awardPoints } from './social.js';
 import {
@@ -269,6 +270,46 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
   };
 
   document.getElementById('ed-voice')?.addEventListener('click', toggleVoiceDictation);
+
+  mountVoiceFlowPill({
+    getTarget: () => surfaceEl,
+    onInsert: (cleanedText) => {
+      pushUndo();
+      surfaceEl.focus();
+      document.execCommand('insertText', false, `${cleanedText} `);
+      scheduleSave();
+    },
+    onCommand: (cmd) => {
+      if (cmd.type === 'format') {
+        if (cmd.format === 'new_line') document.execCommand('insertLineBreak');
+        else if (cmd.format === 'new_paragraph') document.execCommand('insertParagraph');
+        else if (cmd.format === 'bullet') applyFormat('ul');
+        else if (cmd.format === 'ordered') applyFormat('ol');
+        else if (cmd.format === 'heading') applyFormat('h2');
+        else if (cmd.format === 'bold') applyFormat('bold');
+        else if (cmd.format === 'checklist') applyFormat('checklist');
+        else if (cmd.format === 'quote') applyFormat('quote');
+        scheduleSave();
+      } else if (cmd.type === 'edit') {
+        if (cmd.edit === 'undo') document.execCommand('undo');
+        else if (cmd.edit === 'redo') document.execCommand('redo');
+        else if (cmd.edit === 'replace' && cmd.find) {
+          pushUndo();
+          surfaceEl.innerHTML = surfaceEl.innerHTML.split(cmd.find).join(cmd.replaceWith || '');
+          scheduleSave();
+        }
+      } else if (cmd.type === 'action') {
+        if (cmd.action === 'pin_note') {
+          document.getElementById('ed-pin')?.click();
+        } else if (cmd.action === 'read_aloud') {
+          document.getElementById('ed-listen')?.click();
+        } else if (cmd.action === 'add_tag' && cmd.tag && !note.tags.includes(cmd.tag)) {
+          note.tags.push(cmd.tag);
+          scheduleSave();
+        }
+      }
+    },
+  });
 
   // Toolbar formatting
   toolbarEl.addEventListener('pointerdown', (e) => {
@@ -752,6 +793,7 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     if (!skipPersist) {
       await persistNote();
     }
+    hideVoiceFlowPill();
     detachToolbar();
     window.visualViewport?.removeEventListener('resize', onViewportResize);
     overlay.classList.add('hidden');

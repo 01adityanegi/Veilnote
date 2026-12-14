@@ -1,6 +1,6 @@
 /* Veilnote Hand-Written Service Worker */
 
-const CACHE_VERSION = 'veilnote-v29';
+const CACHE_VERSION = 'veilnote-v33';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',
@@ -27,6 +27,7 @@ const PRECACHE_URLS = [
   '/assets/brand/mark-light.svg',
   '/assets/brand/mark-mono.svg',
   '/assets/brand/mark-animated.svg',
+  '/assets/brand/google-g.svg',
   '/assets/sounds/chime.wav',
   '/assets/sounds/bell.wav',
   '/assets/sounds/dew.wav',
@@ -55,12 +56,16 @@ const PRECACHE_URLS = [
   '/assets/js/motion/loaders.js',
   '/assets/js/motion/intro.js',
   '/assets/js/motion/onboarding.js',
+  '/assets/js/motion/motion_lab.js',
   '/assets/js/core/idb.js',
   '/assets/js/core/native_bridge.js',
   '/assets/js/core/auth.js',
   '/assets/js/core/sync.js',
   '/assets/js/core/crypto.js',
   '/assets/js/core/vault.js',
+  '/assets/js/core/backup.js',
+  '/assets/js/core/offline.js',
+  '/assets/js/core/i18n.js',
   '/assets/js/ui/icons.js',
   '/assets/js/ui/components.js',
   '/assets/js/ui/charts.js',
@@ -72,9 +77,13 @@ const PRECACHE_URLS = [
   '/assets/js/modules/notification_composer.js',
   '/assets/js/modules/push_client.js',
   '/assets/js/modules/notification_health.js',
+  '/assets/js/modules/recovery.js',
+  '/assets/js/modules/component_gallery.js',
   '/assets/js/modules/habits.js',
   '/assets/js/modules/streaks.js',
   '/assets/js/modules/ai.js',
+  '/assets/js/modules/voice_cleanup.js',
+  '/assets/js/modules/voice_flow.js',
   '/assets/js/modules/media.js',
   '/assets/js/modules/social.js',
   '/assets/js/modules/social/index.js',
@@ -106,7 +115,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k.startsWith('veilnote-v') && k !== CACHE_VERSION)
+          .map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
       .then(() => self.clients.matchAll({ includeUncontrolled: true }))
       .then((clients) => {

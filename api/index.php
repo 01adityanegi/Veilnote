@@ -28,6 +28,7 @@ require_once __DIR__ . '/../app/Services/MailerService.php';
 require_once __DIR__ . '/../app/Services/MediaService.php';
 require_once __DIR__ . '/../app/Services/PolicyService.php';
 require_once __DIR__ . '/../app/Services/PointsService.php';
+require_once __DIR__ . '/../app/Services/RecoveryService.php';
 require_once __DIR__ . '/../app/Controllers/AuthController.php';
 require_once __DIR__ . '/../app/Controllers/ProfileController.php';
 require_once __DIR__ . '/../app/Controllers/PrivacyController.php';
@@ -50,6 +51,8 @@ require_once __DIR__ . '/../app/Controllers/BoardController.php';
 require_once __DIR__ . '/../app/Controllers/SocialController.php';
 require_once __DIR__ . '/../app/Controllers/PushController.php';
 require_once __DIR__ . '/../app/Controllers/SyncController.php';
+require_once __DIR__ . '/../app/Controllers/GoogleAuthController.php';
+require_once __DIR__ . '/../app/Controllers/RecoveryController.php';
 
 setSecurityHeaders(true);
 startSecureSession();
@@ -101,6 +104,15 @@ try {
     if ($route === '/auth/reset-password' && $method === 'POST') {
         AuthController::resetPassword($pdo);
     }
+    if ($route === '/auth/providers' && $method === 'GET') {
+        GoogleAuthController::providers();
+    }
+    if ($route === '/auth/google/start' && $method === 'GET') {
+        GoogleAuthController::start($pdo);
+    }
+    if ($route === '/auth/google/callback' && $method === 'GET') {
+        GoogleAuthController::callback($pdo);
+    }
     if ($route === '/profile/username-check' && $method === 'GET') {
         ProfileController::usernameCheck($pdo);
     }
@@ -135,6 +147,27 @@ try {
     }
     if ($route === '/profile/delete-cancel' && $method === 'POST') {
         ProfileController::cancelDelete($pdo, $userId);
+    }
+    if ($route === '/recovery/summary' && $method === 'GET') {
+        RecoveryController::summary($pdo, $userId);
+    }
+    if ($route === '/recovery/vault-codes' && $method === 'GET') {
+        RecoveryController::listVaultCodes($pdo, $userId);
+    }
+    if ($route === '/recovery/vault-code' && $method === 'POST') {
+        RecoveryController::storeVaultCode($pdo, $userId);
+    }
+    if ($route === '/devices' && $method === 'GET') {
+        RecoveryController::listDevices($pdo, $userId);
+    }
+    if ($route === '/devices/revoke-other' && $method === 'POST') {
+        RecoveryController::revokeOtherDevices($pdo, $userId);
+    }
+    if (preg_match('#^/devices/([a-zA-Z0-9_-]{4,36})$#', $route, $m) && $method === 'PATCH') {
+        RecoveryController::renameDevice($pdo, $userId, $m[1]);
+    }
+    if (preg_match('#^/devices/([a-zA-Z0-9_-]{4,36})$#', $route, $m) && $method === 'DELETE') {
+        RecoveryController::revokeDevice($pdo, $userId, $m[1]);
     }
     if ($route === '/privacy' && $method === 'GET') {
         PrivacyController::show($pdo, $userId);
@@ -361,6 +394,15 @@ try {
     }
     if ($route === '/auth/account' && $method === 'DELETE') {
         AuthController::deleteAccount($pdo, $userId);
+    }
+    if ($route === '/auth/methods' && $method === 'GET') {
+        GoogleAuthController::methods($pdo, $userId);
+    }
+    if ($route === '/auth/google/unlink' && $method === 'POST') {
+        GoogleAuthController::unlinkGoogle($pdo, $userId);
+    }
+    if ($route === '/auth/set-password' && $method === 'POST') {
+        GoogleAuthController::setPassword($pdo, $userId);
     }
 
     // Notes CRUD

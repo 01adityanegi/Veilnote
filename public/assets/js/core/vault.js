@@ -9,6 +9,10 @@ import {
   VERIFIER_CONSTANT,
   randomHex,
   deriveVaultKey,
+  deriveExtractableVaultKey,
+  generateRecoveryCode,
+  wrapVaultKeyWithCode,
+  unwrapVaultKeyWithCode,
   encryptText,
   decryptText,
 } from './crypto.js';
@@ -337,4 +341,60 @@ export function initVaultSecurityListeners() {
       if (activeVault) resetIdleTimer();
     }, { passive: true });
   });
+}
+
+export async function generateVaultRecoveryCode(keyword) {
+  if (!activeVault) {
+    throw new Error('Unlock your Safe Folder first.');
+  }
+  const vaults = await idbGetAll('vaults');
+  const v = vaults.find((item) => item.id === activeVault.id);
+  if (!v) throw new Error('Safe Folder record not found.');
+
+  const iterations = v.kdf_params?.iterations || VAULT_KDF_ITERATIONS;
+  const extractableKey = await deriveExtractableVaultKey(keyword, v.keyword_salt, iterations);
+  const check = await decryptText(extractableKey, v.keyword_verifier);
+  if (check !== VERIFIER_CONSTANT) {
+    throw new Error('Keyword did not match.');
+  }
+
+  const recoveryCode = generateRecoveryCode();
+  const wrappedKeyEnc = await wrapVaultKeyWithCode(extractableKey, recoveryCode, iterations);
+  return {
+    vaultId: v.id,
+    recoveryCode,
+    wrappedKeyEnc,
+    keyVersion: Date.now(),
+  };
+}
+
+export async function tryUnlockByRecoveryCode(recoveryCode, wrappedEntries = []) {
+  const code = String(recoveryCode || '').trim();
+  if (!code || !Array.isArray(wrappedEntries) || wrappedEntries.length === 0) {
+    return false;
+  }
+  const vaults = await idbGetAll('vaults');
+  for (const entry of wrappedEntries) {
+    const v = vaults.find((item) => item.id === entry.vault_id);
+    if (!v || !entry.wrapped_key_enc) continue;
+    try {
+      const key = await unwrapVaultKeyWithCode(entry.wrapped_key_enc, code);
+      const check = await decryptText(key, v.keyword_verifier);
+      if (check === VERIFIER_CONSTANT) {
+        const name = await decryptText(key, v.name_enc);
+        activeVault = {
+          id: v.id,
+          name,
+          key,
+          isDecoy: Boolean(v.is_decoy),
+        };
+        await reloadUnlockedNotes();
+        resetIdleTimer();
+        return true;
+      }
+    } catch {
+      // Try next entry
+    }
+  }
+  return false;
 }

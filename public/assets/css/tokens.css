@@ -252,3 +252,43 @@
   --glass-bg: var(--surface);
   --glass-blur: none;
 }
+
+/* 8-Point Spacing Grid, Z-Index Scale & Fluid Type */
+:root {
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+  --radius-squircle: 18px;
+  --z-base: 1;
+  --z-sticky: 200;
+  --z-sheet: 900;
+  --z-modal: 1100;
+  --z-toast: 1300;
+  --text-fluid-title: clamp(1.35rem, 2.5vw, 1.85rem);
+}
+
+/* Accent Color Choices (Indigo default + 4 alternatives) */
+:root[data-accent="indigo"] { --accent: #7C8CFF; --accent-strong: #5B6CFF; }
+:root[data-accent="emerald"] { --accent: #38B28B; --accent-strong: #27906E; }
+:root[data-accent="amber"] { --accent: #D99B52; --accent-strong: #B87B36; }
+:root[data-accent="rose"] { --accent: #E06C88; --accent-strong: #C44D6B; }
+:root[data-accent="slate"] { --accent: #7890B5; --accent-strong: #597299; }
+
+/* Calm Mode: softens color and reduces motion */
+:root[data-calm="true"] {
+  --accent: #7B869E;
+  --accent-strong: #606C84;
+  --dur-spring-snappy: 120ms;
+  --dur-spring-smooth: 150ms;
+  --dur-spring-bouncy: 150ms;
+}
+
+/* Density & Reading Width helpers */
+:root[data-density="compact"] .note-card { padding: 10px 12px; }
+:root[data-density="list"] .notes-grid { grid-template-columns: 1fr; gap: 8px; }
+:root[data-reading-width="narrow"] .ed-surface { max-width: 580px; margin-inline: auto; }
+:root[data-reading-width="wide"] .ed-surface { max-width: 900px; margin-inline: auto; }
