@@ -237,6 +237,10 @@ function bindFriendsEvents(container, profile) {
       box.innerHTML = '<div class="field-hint is-err">Enter at least 3 characters.</div>';
       return;
     }
+    if (getCurrentUser()?.localOnly) {
+      box.innerHTML = '<div class="field-hint">Live username search requires a PHP + MySQL host. Use your invite link or QR code below to connect.</div>';
+      return;
+    }
     try {
       const res = await apiFetch(`/api/friends/search?q=${encodeURIComponent(q)}`);
       if (!res.results || res.results.length === 0) {
@@ -274,7 +278,11 @@ function bindFriendsEvents(container, profile) {
         });
       });
     } catch (err) {
-      box.innerHTML = `<div class="field-hint is-err">${escapeHtml(err.message)}</div>`;
+      if (err?.code === 'NON_JSON' || /static host/i.test(err?.message || '')) {
+        box.innerHTML = '<div class="field-hint">Live username search requires a PHP + MySQL host. Use your invite link or QR code below to connect.</div>';
+      } else {
+        box.innerHTML = `<div class="field-hint is-err">${escapeHtml(err.message)}</div>`;
+      }
     }
   });
 
