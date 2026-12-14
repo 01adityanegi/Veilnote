@@ -54,9 +54,14 @@ export async function flushSyncQueue() {
     notifySyncState('offline');
     return { ok: false, reason: 'offline' };
   }
-  if (!getCurrentUser()) {
+  const user = getCurrentUser();
+  if (!user) {
     notifySyncState('local');
     return { ok: false, reason: 'unauthenticated' };
+  }
+  if (user.localOnly) {
+    notifySyncState('local');
+    return { ok: true, localOnly: true, reason: 'local_mode' };
   }
 
   isSyncing = true;
@@ -133,6 +138,10 @@ export async function flushSyncQueue() {
       pulled: (res.remote_changes?.notes || []).length,
     };
   } catch (err) {
+    if (err?.code === 'NON_JSON' || err?.status === 404) {
+      notifySyncState('local');
+      return { ok: true, localOnly: true, reason: 'static_host' };
+    }
     notifySyncState(navigator.onLine ? 'error' : 'offline', err.message);
     return { ok: false, reason: err.message };
   } finally {

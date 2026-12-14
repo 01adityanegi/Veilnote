@@ -365,7 +365,7 @@ export async function renderSettingsScreen(container) {
       <h2 style="font-size:1.1rem;margin-bottom:10px;">Sync & Offline Storage</h2>
       <div class="setting-row">
         <div>
-          <div style="font-weight:500;">Status: ${navigator.onLine ? 'Online' : 'Offline'}</div>
+          <div style="font-weight:500;">Status: ${user?.localOnly ? 'Local-only (this device)' : (navigator.onLine ? 'Online' : 'Offline')}</div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             Pending changes: ${syncInfo.pendingCount} &middot; Conflicts: ${syncInfo.conflictCount}
             ${syncInfo.lastSyncAt ? `<br>Last synced: ${escapeHtml(syncInfo.lastSyncAt)}` : ''}
@@ -713,7 +713,9 @@ export async function renderSettingsScreen(container) {
 
   document.getElementById('btn-manual-sync')?.addEventListener('click', async () => {
     const res = await flushSyncQueue();
-    if (res.ok) {
+    if (res.localOnly) {
+      showToast('Saved locally on this device (cloud sync requires a PHP + MySQL host).');
+    } else if (res.ok) {
       showToast(`Synced (${res.pulled || 0} pulled, ${res.conflicts || 0} conflicts)`);
       renderSettingsScreen(container);
     } else {

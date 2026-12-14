@@ -7,7 +7,7 @@ import { enqueueChange } from '../core/sync.js';
 import { saveVaultNote, moveNoteToVault, moveNoteToActiveVault, isVaultUnlocked, listVaultRecords, createVault } from '../core/vault.js';
 import { attachEdgeSwipeBack } from '../motion/nav.js';
 import { openReminderSheet } from './reminders.js';
-import { mountVoiceFlowPill, hideVoiceFlowPill } from './voice_flow.js';
+import { mountVoiceFlowPill, hideVoiceFlowPill, startFlowListening, stopFlowListening, isFlowListening } from './voice_flow.js';
 import { getRandomCover } from './media.js';
 import { shareNoteWithFriend, awardPoints } from './social.js';
 import {
@@ -233,39 +233,11 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     }
   });
 
-  let activeDictation = null;
   const toggleVoiceDictation = () => {
-    const voiceBtn = document.getElementById('ed-voice');
-    const tbVoiceBtn = toolbarEl.querySelector('button[data-fmt="voice"]');
-    if (activeDictation) {
-      try { activeDictation.stop(); } catch {}
-      activeDictation = null;
-      voiceBtn?.classList.remove('is-listening-pulse');
-      tbVoiceBtn?.classList.remove('is-listening-pulse');
-      return;
-    }
-    voiceBtn?.classList.add('is-listening-pulse');
-    tbVoiceBtn?.classList.add('is-listening-pulse');
-    showToast('Listening... speak now');
-    activeDictation = startVoiceDictation({
-      onResult: (txt) => {
-        pushUndo();
-        surfaceEl.focus();
-        document.execCommand('insertText', false, `${txt} `);
-        scheduleSave();
-      },
-      onError: (err) => {
-        showToast(String(err));
-      },
-      onEnd: () => {
-        activeDictation = null;
-        voiceBtn?.classList.remove('is-listening-pulse');
-        tbVoiceBtn?.classList.remove('is-listening-pulse');
-      },
-    });
-    if (!activeDictation) {
-      voiceBtn?.classList.remove('is-listening-pulse');
-      tbVoiceBtn?.classList.remove('is-listening-pulse');
+    if (isFlowListening()) {
+      stopFlowListening();
+    } else {
+      startFlowListening();
     }
   };
 
@@ -786,10 +758,6 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
   const closeEditor = async ({ skipPersist = false } = {}) => {
     clearTimeout(saveTimer);
     detachEdgeSwipe();
-    if (activeDictation) {
-      try { activeDictation.stop(); } catch {}
-      activeDictation = null;
-    }
     if (!skipPersist) {
       await persistNote();
     }

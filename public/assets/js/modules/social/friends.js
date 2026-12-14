@@ -187,10 +187,10 @@ export async function renderFriendsTab(container) {
       `).join('')}
     </section>
 
-    ${data.suggestions.length > 0 ? `
-      <section class="card-panel">
-        <h2 style="font-size:1.05rem;margin-bottom:8px;">People You May Know</h2>
-        <p style="font-size:0.75rem;color:var(--text-muted);margin:0 0 8px;">Based only on mutual friends.</p>
+    <section class="card-panel">
+      <h2 style="font-size:1.05rem;margin-bottom:8px;">People You May Know &amp; Recommendations</h2>
+      ${data.suggestions.length > 0 ? `
+        <p style="font-size:0.75rem;color:var(--text-muted);margin:0 0 8px;">Recommended from mutual friends on Veilnote.</p>
         ${data.suggestions.map((s) => `
           <div class="setting-row">
             <div>
@@ -200,14 +200,31 @@ export async function renderFriendsTab(container) {
             <button type="button" class="btn-secondary btn-send-req" data-uid="${escapeHtml(s.user_id)}">Add</button>
           </div>
         `).join('')}
-      </section>
-    ` : ''}
+      ` : `
+        <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 10px;">
+          Connect with existing Veilnote users by searching their exact <span class="font-mono">@username</span>, matching contacts, or sharing your invite link.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${profile?.username ? `<button type="button" id="btn-copy-my-handle" class="btn-secondary">${iconSvg('copy')}<span>Copy @${escapeHtml(profile.username)}</span></button>` : ''}
+          <button type="button" id="btn-rec-invite" class="btn-secondary">${iconSvg('share-2')}<span>Create invite link</span></button>
+        </div>
+      `}
+    </section>
   `;
 
   bindFriendsEvents(container, profile);
 }
 
 function bindFriendsEvents(container, profile) {
+  document.getElementById('btn-copy-my-handle')?.addEventListener('click', () => {
+    if (profile?.username) {
+      navigator.clipboard?.writeText(`@${profile.username}`);
+      showToast(`Copied @${profile.username}`);
+    }
+  });
+  document.getElementById('btn-rec-invite')?.addEventListener('click', () => {
+    document.getElementById('btn-friend-qr')?.click();
+  });
   document.getElementById('friends-filter-input')?.addEventListener('input', () => {
     renderFriendsTab(container);
   });

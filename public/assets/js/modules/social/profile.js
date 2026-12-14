@@ -113,7 +113,14 @@ export async function renderProfileScreen(container, hooks = {}) {
   const joinLabel = profile.joined_at ? new Date(profile.joined_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : 'Recently';
 
   container.innerHTML = `
-    ${!profile.email_verified ? `
+    ${user.localOnly ? `
+      <div class="privacy-banner" role="status">
+        <div>
+          <strong>Local-only profile</strong>
+          <div style="font-size:0.75rem;color:var(--text-muted);">Changes are saved on this device. Connect a PHP + MySQL host to sync and add friends.</div>
+        </div>
+      </div>
+    ` : (!profile.email_verified ? `
       <div class="privacy-banner" role="status">
         <div>
           <strong>Verify your email</strong>
@@ -121,7 +128,7 @@ export async function renderProfileScreen(container, hooks = {}) {
         </div>
         <button type="button" id="btn-resend-verify" class="btn-secondary" style="white-space:nowrap;">Resend link</button>
       </div>
-    ` : ''}
+    ` : '')}
 
     ${profile.deletion_scheduled_at ? `
       <div class="privacy-banner" role="alert" style="border-color:var(--danger);">

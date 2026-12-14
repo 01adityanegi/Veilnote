@@ -19,6 +19,7 @@ let waveRaf = null;
 let commandMode = false;
 let lastInsertion = null; // { targetEl, previousText, insertedText }
 let undoTimer = null;
+let primerPromise = null;
 let activeContext = {
   getTarget: () => document.activeElement,
   onInsert: null,
@@ -121,8 +122,12 @@ function showMicDeniedGuide() {
 async function ensureMicPrimer() {
   const primed = await getSetting('voicePrimerShown', false);
   if (primed) return true;
-  return new Promise((resolve) => {
+  if (primerPromise) return primerPromise;
+
+  primerPromise = new Promise((resolve) => {
+    document.getElementById('vf-primer-modal')?.remove();
     const backdrop = document.createElement('div');
+    backdrop.id = 'vf-primer-modal';
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="vf-primer-title">
@@ -141,14 +146,17 @@ async function ensureMicPrimer() {
     document.body.appendChild(backdrop);
     backdrop.querySelector('#vf-primer-cancel').addEventListener('click', () => {
       backdrop.remove();
+      primerPromise = null;
       resolve(false);
     });
     backdrop.querySelector('#vf-primer-allow').addEventListener('click', async () => {
       await setSetting('voicePrimerShown', true);
       backdrop.remove();
+      primerPromise = null;
       resolve(true);
     });
   });
+  return primerPromise;
 }
 
 function showUndoChip(onUndo) {
@@ -321,6 +329,7 @@ export async function startFlowListening() {
   if (!SpeechRec) {
     stopMediaAndVisualizer();
     setState('error', 'Speech API unavailable');
+    showToast('Voice dictation is not supported in this browser.');
     setTimeout(() => setState('idle'), 2000);
     return;
   }
@@ -368,6 +377,10 @@ export async function startFlowListening() {
     activeRec = null;
     setState('error', 'Could not start mic');
   }
+}
+
+export function isFlowListening() {
+  return state === 'listening';
 }
 
 export function stopFlowListening() {
@@ -428,6 +441,7 @@ export function mountVoiceFlowPill(context = {}) {
 
   micBtn.addEventListener('pointerdown', async (e) => {
     e.preventDefault();
+    if (primerPromise) return;
     const handsFree = await getSetting('voiceHandsFree', false);
     if (handsFree) {
       if (state === 'listening') stopFlowListening();
@@ -438,11 +452,12 @@ export function mountVoiceFlowPill(context = {}) {
     pressTimer = setTimeout(() => {
       held = true;
       startFlowListening();
-    }, 120);
+    }, 150);
   });
 
   micBtn.addEventListener('pointerup', async () => {
     clearTimeout(pressTimer);
+    if (primerPromise) return;
     const handsFree = await getSetting('voiceHandsFree', false);
     if (handsFree) return;
     if (held) {
