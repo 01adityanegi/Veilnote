@@ -35,14 +35,101 @@ import { attachPullToRefresh } from './motion/lists.js';
 
 let activeTab = 'notes';
 let searchDebounce = null;
+const VALID_TABS = new Set(['notes', 'tasks', 'habits', 'board', 'social', 'profile', 'settings']);
+
+function readUiMirror(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(`veilnote_ui_${key}`);
+    return raw !== null ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeUiMirror(key, val) {
+  try {
+    if (val === null || val === undefined) localStorage.removeItem(`veilnote_ui_${key}`);
+    else localStorage.setItem(`veilnote_ui_${key}`, JSON.stringify(val));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function showLaunchSkeleton() {
+  const main = document.getElementById('main-content');
+  if (!main) return;
+  main.innerHTML = `
+    <div class="vn-skeleton-list" aria-busy="true" aria-label="Loading notes">
+      <div class="card-panel" style="height:88px;opacity:0.5;margin-bottom:12px;"></div>
+      <div class="card-panel" style="height:120px;opacity:0.4;margin-bottom:12px;"></div>
+      <div class="card-panel" style="height:96px;opacity:0.35;"></div>
+    </div>
+  `;
+}
+
+async function pushUiStateToServer() {
+  try {
+    const { getCurrentUser } = await import('./core/auth.js');
+    const u = getCurrentUser();
+    if (!u || u.localOnly || !navigator.onLine) return;
+    const [onb, intro, lastTab, lastNoteId, lastScrollY] = await Promise.all([
+      getSetting('onboardingCompleted', readUiMirror('onboardingCompleted', false)),
+      getSetting('introSeen', readUiMirror('introSeen', false)),
+      getSetting('lastTab', readUiMirror('lastTab', 'notes')),
+      getSetting('lastNoteId', readUiMirror('lastNoteId', null)),
+      getSetting('lastScrollY', readUiMirror('lastScrollY', 0)),
+    ]);
+    await apiFetch('/api/user/ui-state', {
+      method: 'PUT',
+      body: JSON.stringify({
+        onboarding_completed: Boolean(onb),
+        intro_seen: Boolean(intro),
+        last_tab: lastTab || 'notes',
+        last_note_id: lastNoteId || null,
+        last_scroll_y: Number(lastScrollY || 0),
+      }),
+    });
+  } catch {
+    // Non-fatal offline
+  }
+}
+
+function applyTabChrome(tab) {
+  const nav = document.querySelector('.bottom-nav');
+  if (nav) {
+    for (const item of nav.querySelectorAll('.nav-item')) {
+      const isCurrent = item.dataset.tab === tab;
+      item.classList.toggle('is-active', isCurrent);
+      item.setAttribute('aria-current', isCurrent ? 'page' : 'false');
+    }
+  }
+  const searchWrap = document.getElementById('search-wrap');
+  const titleEl = document.getElementById('screen-title');
+  const fabContainer = document.getElementById('fab-container');
+  if (searchWrap) searchWrap.classList.toggle('hidden', tab !== 'notes');
+  if (fabContainer) fabContainer.classList.toggle('hidden', tab === 'board' || tab === 'social' || tab === 'profile');
+  if (titleEl) {
+    const titles = {
+      notes: 'Veilnote',
+      tasks: 'Tasks',
+      habits: 'Rituals',
+      board: 'Board',
+      social: 'Social',
+      profile: 'Profile',
+      settings: 'Settings',
+    };
+    titleEl.textContent = titles[tab] || 'Veilnote';
+  }
+}
 
 async function init() {
+  showLaunchSkeleton();
   navigator.storage?.persist?.().catch(() => {});
   ensurePreUpgradeSnapshot().catch(() => {});
   requestPersistentStorage().catch(() => {});
   await loadIconSprite();
 
-  const [theme, fontSize, reduceMotion, reduceTransparency, hapticsEnabled, introSeen, onboardingCompleted, accentColor, calmMode, noteDensity, readingWidth, appLanguage] = await Promise.all([
+  const [theme, fontSize, reduceMotion, reduceTransparency, hapticsEnabled, idbIntroSeen, idbOnboardingCompleted, accentColor, calmMode, noteDensity, readingWidth, appLanguage, idbLastTab, idbLastNoteId, idbLastScrollY] = await Promise.all([
     getSetting('theme', 'auto'),
     getSetting('fontSize', 'md'),
     getSetting('reduceMotion', null),
@@ -55,7 +142,57 @@ async function init() {
     getSetting('noteDensity', 'comfortable'),
     getSetting('readingWidth', 'standard'),
     getSetting('appLanguage', 'en'),
+    getSetting('lastTab', null),
+    getSetting('lastNoteId', null),
+    getSetting('lastScrollY', 0),
   ]);
+
+  let introSeen = Boolean(idbIntroSeen || readUiMirror('introSeen', false));
+  let onboardingCompleted = Boolean(idbOnboardingCompleted || readUiMirror('onboardingCompleted', false));
+  let restoredTab = idbLastTab || readUiMirror('lastTab', 'notes');
+  let restoredNoteId = idbLastNoteId || readUiMirror('lastNoteId', null);
+  let restoredScrollY = Number(idbLastScrollY || readUiMirror('lastScrollY', 0) || 0);
+
+  // Await session check before rendering so we never race ahead with starter notes or replay onboarding
+  const sessionRes = await checkSession();
+  if (sessionRes.user && !sessionRes.user.localOnly && navigator.onLine) {
+    try {
+      const uiRes = await apiFetch('/api/user/ui-state');
+      if (uiRes?.ui_state) {
+        if (uiRes.ui_state.onboarding_completed) {
+          onboardingCompleted = true;
+          await setSetting('onboardingCompleted', true);
+          writeUiMirror('onboardingCompleted', true);
+        }
+        if (uiRes.ui_state.intro_seen) {
+          introSeen = true;
+          await setSetting('introSeen', true);
+          writeUiMirror('introSeen', true);
+        }
+        if (!idbLastTab && VALID_TABS.has(uiRes.ui_state.last_tab)) {
+          restoredTab = uiRes.ui_state.last_tab;
+        }
+        if (!idbLastNoteId && uiRes.ui_state.last_note_id) {
+          restoredNoteId = uiRes.ui_state.last_note_id;
+        }
+        if (!idbLastScrollY && uiRes.ui_state.last_scroll_y) {
+          restoredScrollY = Number(uiRes.ui_state.last_scroll_y);
+        }
+      }
+    } catch {
+      // Offline or older server
+    }
+    await flushSyncQueue().catch(() => {});
+  } else {
+    const label = document.getElementById('sync-label');
+    if (label && navigator.onLine) label.textContent = 'Local';
+  }
+
+  if (VALID_TABS.has(restoredTab)) {
+    activeTab = restoredTab;
+  }
+  applyTabChrome(activeTab);
+
   applyTheme(theme);
   document.documentElement.dataset.fontSize = fontSize;
   document.documentElement.dataset.accent = accentColor || 'indigo';
@@ -74,11 +211,19 @@ async function init() {
       playLaunchIntro({
         isFirstLaunch: !introSeen,
         onComplete: async () => {
-          if (!introSeen) await setSetting('introSeen', true);
+          if (!introSeen) {
+            await setSetting('introSeen', true);
+            writeUiMirror('introSeen', true);
+            pushUiStateToServer();
+          }
           if (!onboardingCompleted) {
             const { showOnboarding } = await import('./motion/onboarding.js');
             showOnboarding({
-              onComplete: () => setSetting('onboardingCompleted', true),
+              onComplete: async () => {
+                await setSetting('onboardingCompleted', true);
+                writeUiMirror('onboardingCompleted', true);
+                pushUiStateToServer();
+              },
             });
           }
         },
@@ -143,15 +288,6 @@ async function init() {
       }
     });
   }
-
-  checkSession().then((res) => {
-    const label = document.getElementById('sync-label');
-    if (res.user && navigator.onLine) {
-      flushSyncQueue();
-    } else if (label && navigator.onLine) {
-      label.textContent = 'Local';
-    }
-  });
 
   bindNavigation();
   initTabBarMotion(document.querySelector('.bottom-nav'));
@@ -253,6 +389,32 @@ async function init() {
     .catch(() => {});
 
   await renderActiveTab();
+
+  // Restore scroll position and last open note (never auto-creating a blank note)
+  const mainEl = document.getElementById('main-content');
+  if (mainEl && restoredScrollY > 0) {
+    mainEl.scrollTop = restoredScrollY;
+  }
+  let scrollSaveTimer = null;
+  mainEl?.addEventListener('scroll', () => {
+    clearTimeout(scrollSaveTimer);
+    scrollSaveTimer = setTimeout(() => {
+      const y = mainEl.scrollTop || 0;
+      setSetting('lastScrollY', y).catch(() => {});
+      writeUiMirror('lastScrollY', y);
+    }, 300);
+  }, { passive: true });
+
+  if (restoredNoteId && activeTab === 'notes') {
+    const { idbGet } = await import('./core/idb.js');
+    const lastNote = await idbGet('notes', restoredNoteId).catch(() => null);
+    if (lastNote && !lastNote.deleted_at && !lastNote.vault_id) {
+      openNoteEditor(lastNote, () => renderActiveTab());
+    } else {
+      await setSetting('lastNoteId', null);
+      writeUiMirror('lastNoteId', null);
+    }
+  }
 }
 
 function updateConnectivityChip() {
@@ -269,38 +431,14 @@ function updateConnectivityChip() {
 }
 
 function switchTab(nextTab) {
-  if (!nextTab) return;
+  if (!nextTab || !VALID_TABS.has(nextTab)) return;
   activeTab = nextTab;
-  const nav = document.querySelector('.bottom-nav');
-  if (nav) {
-    for (const item of nav.querySelectorAll('.nav-item')) {
-      const isCurrent = item.dataset.tab === activeTab;
-      item.classList.toggle('is-active', isCurrent);
-      item.setAttribute('aria-current', isCurrent ? 'page' : 'false');
-    }
-  }
-
-  const searchWrap = document.getElementById('search-wrap');
-  const titleEl = document.getElementById('screen-title');
-  const fabContainer = document.getElementById('fab-container');
-  if (searchWrap) {
-    searchWrap.classList.toggle('hidden', activeTab !== 'notes');
-  }
-  if (fabContainer) {
-    fabContainer.classList.toggle('hidden', activeTab === 'board' || activeTab === 'social' || activeTab === 'profile');
-  }
-  if (titleEl) {
-    const titles = {
-      notes: 'Veilnote',
-      tasks: 'Tasks',
-      habits: 'Rituals',
-      board: 'Board',
-      social: 'Social',
-      profile: 'Profile',
-      settings: 'Settings',
-    };
-    titleEl.textContent = titles[activeTab] || 'Veilnote';
-  }
+  setSetting('lastTab', activeTab).catch(() => {});
+  writeUiMirror('lastTab', activeTab);
+  setSetting('lastNoteId', null).catch(() => {});
+  writeUiMirror('lastNoteId', null);
+  pushUiStateToServer();
+  applyTabChrome(activeTab);
 
   if (typeof document.startViewTransition === 'function') {
     document.startViewTransition(() => renderActiveTab());

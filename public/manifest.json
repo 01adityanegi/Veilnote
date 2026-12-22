@@ -1,10 +1,14 @@
 {
+  "id": "/",
   "name": "Veilnote",
   "short_name": "Veilnote",
   "description": "Write openly. Hide quietly. Private notes, tasks, reminders, and habits.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "orientation": "any",
   "background_color": "#0E1116",
   "theme_color": "#0E1116",

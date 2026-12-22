@@ -2,7 +2,7 @@
  * Veilnote Custom Rich Text Editor
  */
 
-import { idbPut, idbGet, idbDelete, getSetting, uuid } from '../core/idb.js';
+import { idbPut, idbGet, idbDelete, getSetting, setSetting, uuid } from '../core/idb.js';
 import { requestPersistentStorage } from '../core/offline.js';
 import { getCurrentUser } from '../core/auth.js';
 import { enqueueChange } from '../core/sync.js';
@@ -129,6 +129,10 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
   `;
 
   overlay.classList.remove('hidden');
+  if (!isNew && note.id && !note.vault_id) {
+    setSetting('lastNoteId', note.id).catch(() => {});
+    try { localStorage.setItem('veilnote_ui_lastNoteId', JSON.stringify(note.id)); } catch {}
+  }
 
   const titleEl = document.getElementById('ed-title');
   const surfaceEl = document.getElementById('ed-surface');
@@ -210,6 +214,10 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
         }
       }
       await idbDelete('drafts', note.id).catch(() => {});
+      if (!note.vault_id) {
+        setSetting('lastNoteId', note.id).catch(() => {});
+        try { localStorage.setItem('veilnote_ui_lastNoteId', JSON.stringify(note.id)); } catch {}
+      }
       saveEl.textContent = navigator.onLine && user && !user.localOnly
         ? 'Saved and backed up'
         : 'Saved on this device';
@@ -832,6 +840,8 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     if (!skipPersist) {
       await persistNote();
     }
+    setSetting('lastNoteId', null).catch(() => {});
+    try { localStorage.removeItem('veilnote_ui_lastNoteId'); } catch {}
     hideVoiceFlowPill();
     detachToolbar();
     window.visualViewport?.removeEventListener('resize', onViewportResize);

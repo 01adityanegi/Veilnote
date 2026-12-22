@@ -151,6 +151,12 @@ try {
     if ($route === '/recovery/summary' && $method === 'GET') {
         RecoveryController::summary($pdo, $userId);
     }
+    if ($route === '/user/ui-state' && $method === 'GET') {
+        RecoveryController::getUiState($pdo, $userId);
+    }
+    if ($route === '/user/ui-state' && $method === 'PUT') {
+        RecoveryController::saveUiState($pdo, $userId);
+    }
     if ($route === '/recovery/vault-codes' && $method === 'GET') {
         RecoveryController::listVaultCodes($pdo, $userId);
     }
