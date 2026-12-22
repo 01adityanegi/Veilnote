@@ -199,7 +199,7 @@ export async function renderNotesScreen(container) {
       ${[...tagSet].map((t) => `<button type="button" class="chip ${activeFilter === `tag:${t}` ? 'is-active' : ''}" data-filter="tag:${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join('')}
       <button type="button" class="chip ${activeFilter === 'shared' ? 'is-active' : ''}" data-filter="shared">Shared</button>
       <button type="button" class="chip ${activeFilter === 'archived' ? 'is-active' : ''}" data-filter="archived">Archive</button>
-      <button type="button" class="chip ${activeFilter === 'trash' ? 'is-active' : ''}" data-filter="trash">Trash</button>
+      <button type="button" class="chip ${activeFilter === 'trash' ? 'is-active' : ''}" data-filter="trash">Recently removed</button>
     </div>
   `;
 
@@ -232,7 +232,40 @@ export async function renderNotesScreen(container) {
        </div>`
     : '';
 
-  container.innerHTML = sessionBannerHtml + iosBannerHtml + vaultBannerHtml + chipsHtml + bodyHtml;
+  const recoveryNoticeHtml = !vaultOpen && activeFilter === 'all' && (await getSetting('recoveryNoticePending', false))
+    ? `<div class="card-panel" id="recovery-notice-banner" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;border-color:var(--success);">
+         <span style="font-size:0.84rem;">Your notes were restored from backup on this device. Check Recently removed or Settings &gt; Backup &amp; Recovery if anything is still missing.</span>
+         <button type="button" id="btn-dismiss-recovery-notice" class="btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Got it</button>
+       </div>`
+    : '';
+
+  const trashRestoreBar = activeFilter === 'trash' && filtered.length > 0
+    ? `<div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+         <button type="button" id="btn-restore-all-trash" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.8rem;">Restore all</button>
+       </div>`
+    : '';
+
+  container.innerHTML = recoveryNoticeHtml + sessionBannerHtml + iosBannerHtml + vaultBannerHtml + chipsHtml + trashRestoreBar + bodyHtml;
+
+  document.getElementById('btn-dismiss-recovery-notice')?.addEventListener('click', async () => {
+    const { setSetting } = await import('../core/idb.js');
+    await setSetting('recoveryNoticePending', false);
+    document.getElementById('recovery-notice-banner')?.remove();
+  });
+
+  document.getElementById('btn-restore-all-trash')?.addEventListener('click', async () => {
+    const { createPreUpgradeSnapshot } = await import('../core/idb.js');
+    await createPreUpgradeSnapshot('pre-restore-all-trash').catch(() => {});
+    for (const n of filtered) {
+      n.deleted_at = null;
+      n.version = (n.version || 1) + 1;
+      n.updated_at = new Date().toISOString();
+      await idbPut('notes', n);
+      await enqueueChange('note', n.id, 'update', n);
+    }
+    showToast(`Restored ${filtered.length} note(s)`);
+    renderNotesScreen(container);
+  });
 
   document.getElementById('btn-reauth-banner')?.addEventListener('click', () => {
     document.getElementById('btn-header-settings')?.click();

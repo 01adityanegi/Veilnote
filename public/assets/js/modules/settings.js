@@ -413,6 +413,7 @@ export async function renderSettingsScreen(container) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <button type="button" id="btn-sync-now-settings" class="btn-secondary">Sync now</button>
         <button type="button" id="btn-repair-sync" class="btn-secondary">Repair sync</button>
+        <button type="button" id="btn-restore-last-backup" class="btn-secondary">Restore all from last backup</button>
         <button type="button" id="btn-backup-now" class="btn-secondary">Back up now</button>
         <button type="button" id="btn-export-zip" class="btn-secondary">Export ZIP</button>
         <button type="button" id="btn-export-json" class="btn-secondary">Export JSON</button>
@@ -726,6 +727,19 @@ export async function renderSettingsScreen(container) {
   document.getElementById('btn-repair-sync')?.addEventListener('click', async () => {
     const res = await repairSyncState();
     showToast(res.ok ? `Sync repaired (${res.pulled || 0} synced)` : `Repair failed: ${res.reason || 'offline'}`);
+    renderSettingsScreen(container);
+  });
+
+  document.getElementById('btn-restore-last-backup')?.addEventListener('click', async () => {
+    const { createPreUpgradeSnapshot } = await import('../core/idb.js');
+    await createPreUpgradeSnapshot('pre-restore-all-backup').catch(() => {});
+    const snaps = await listPreUpgradeSnapshots();
+    if (snaps.length > 0) {
+      await restorePreUpgradeSnapshot(snaps[0].id);
+    }
+    const res = await repairSyncState();
+    await setSetting('recoveryNoticePending', true);
+    showToast(res.ok ? 'Restored all notes from backup' : 'Restored local snapshot');
     renderSettingsScreen(container);
   });
 

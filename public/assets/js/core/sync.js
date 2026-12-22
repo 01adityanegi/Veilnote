@@ -126,6 +126,13 @@ export async function flushSyncQueue({ fullPull = false } = {}) {
           await idbPut('notes', remoteNote);
         }
       }
+      if (localActiveCount === 0 && remoteNotes.some((n) => !n.deleted_at)) {
+        await setSetting('recoveryNoticePending', true);
+        await setSetting('localDataMissingRestored', {
+          at: new Date().toISOString(),
+          restoredCount: remoteNotes.filter((n) => !n.deleted_at).length,
+        });
+      }
     }
 
     for (const remoteVault of res.remote_changes?.vaults || []) {
