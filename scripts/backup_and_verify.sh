@@ -53,3 +53,15 @@ done
 
 mysql "${MYSQL_AUTH[@]}" -e "DROP DATABASE IF EXISTS \`${SCRATCH_DB}\`;"
 echo "Backup and scratch-DB verification PASSED."
+
+# Optional rolling retention pruning: keep 14 daily dumps and 8 weekly (Sunday) dumps
+if [ "${1:-}" = "--prune" ]; then
+  echo "[5/5] Applying rolling retention (14 daily + 8 weekly)..."
+  find "$BACKUP_DIR" -name 'veilnote-*.sql.gz' -mtime +14 -print0 | while IFS= read -r -d '' f; do
+    DOW=$(date -r "$f" +%u 2>/dev/null || echo "1")
+    AGE_DAYS=$(( ( $(date +%s) - $(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f") ) / 86400 ))
+    if [ "$DOW" != "7" ] || [ "$AGE_DAYS" -gt 56 ]; then
+      rm -f "$f"
+    fi
+  done
+fi

@@ -46,6 +46,10 @@ final class SyncService
                 } elseif ($entityType === 'habit_log' && class_exists('Habit') && !empty($payload['habit_id'])) {
                     $rec = Habit::logDay($pdo, $userId, (string) $payload['habit_id'], $payload);
                     $applied[] = ['status' => 'applied', 'entity_type' => 'habit_log', 'entity_id' => $entityId, 'record' => $rec];
+                } elseif ($entityType === 'vault' && class_exists('Vault')) {
+                    $payload['id'] = $entityId;
+                    $rec = Vault::upsert($pdo, $userId, $payload);
+                    $applied[] = ['status' => 'applied', 'entity_type' => 'vault', 'entity_id' => $entityId, 'record' => $rec];
                 } elseif ($entityType === 'board' && class_exists('Board')) {
                     $payload['id'] = $entityId;
                     $rec = $action === 'delete' ? Board::softDelete($pdo, $userId, $entityId) : Board::upsert($pdo, $userId, $payload);
@@ -53,12 +57,7 @@ final class SyncService
                 }
             }
 
-            // Purge notes trashed > 30 days ago
-            $purgeStmt = $pdo->prepare(
-                'DELETE FROM notes WHERE user_id = :user_id AND deleted_at IS NOT NULL AND deleted_at < DATE_SUB(NOW(), INTERVAL 30 DAY)'
-            );
-            $purgeStmt->execute([':user_id' => $userId]);
-
+            // Hard deletion of trashed notes is handled exclusively by the guarded cron/purge_trash.php job.
             $pdo->commit();
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -67,6 +66,7 @@ final class SyncService
 
         // Pull remote changes since cursor for all entities so two devices stay identical
         $remoteNotes = self::fetchRemoteNotes($pdo, $userId, $since);
+        $remoteVaults = class_exists('Vault') ? Vault::listByUser($pdo, $userId) : [];
         $remoteTasks = class_exists('Task') ? Task::listByUser($pdo, $userId) : [];
         $remoteReminders = class_exists('Reminder') ? Reminder::listByUser($pdo, $userId) : [];
         $remoteHabits = class_exists('Habit') ? Habit::listByUser($pdo, $userId) : [];
@@ -78,6 +78,7 @@ final class SyncService
             'conflicts' => $conflicts,
             'remote_changes' => [
                 'notes' => $remoteNotes,
+                'vaults' => $remoteVaults,
                 'tasks' => $remoteTasks,
                 'reminders' => $remoteReminders,
                 'habits' => $remoteHabits,
@@ -114,7 +115,7 @@ final class SyncService
         }
 
         if ($action === 'delete') {
-            Note::softDelete($pdo, $userId, $noteId);
+            Note::softDelete($pdo, $userId, $noteId, 'sync');
             $updated = Note::findForUser($pdo, $userId, $noteId);
             self::logSync($pdo, $userId, 'note', $noteId, 'delete', (int) ($updated['version'] ?? $existing['version'] + 1));
             return ['status' => 'applied', 'entity_type' => 'note', 'entity_id' => $noteId, 'record' => $updated];

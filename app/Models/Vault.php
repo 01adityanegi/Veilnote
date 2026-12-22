@@ -68,6 +68,12 @@ final class Vault
 
     public static function deleteForUser(PDO $pdo, string $userId, string $id): bool
     {
+        // Guard against cascade-deleting active vault notes: refuse if any notes still reference this vault
+        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM notes WHERE vault_id = :id AND user_id = :user_id');
+        $cntStmt->execute([':id' => $id, ':user_id' => $userId]);
+        if ((int) $cntStmt->fetchColumn() > 0) {
+            return false;
+        }
         $stmt = $pdo->prepare('DELETE FROM vaults WHERE id = :id AND user_id = :user_id');
         $stmt->execute([':id' => $id, ':user_id' => $userId]);
         return $stmt->rowCount() > 0;

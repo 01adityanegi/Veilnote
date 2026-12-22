@@ -3,7 +3,7 @@
  */
 
 import { getSetting, setSetting, idbGetAll, idbPut, listPreUpgradeSnapshots, restorePreUpgradeSnapshot } from '../core/idb.js';
-import { flushSyncQueue, getSyncOverview } from '../core/sync.js';
+import { flushSyncQueue, getSyncOverview, repairSyncState } from '../core/sync.js';
 import {
   getCurrentUser,
   login,
@@ -408,9 +408,11 @@ export async function renderSettingsScreen(container) {
     <section class="card-panel" id="backup-recovery-box">
       <h2 style="font-size:1.1rem;margin-bottom:8px;">Backup &amp; Recovery</h2>
       <p style="margin:0 0 10px;font-size:0.8rem;color:var(--text-muted);" id="backup-last-status">
-        ${syncInfo.lastSyncAt ? `Last backed up: ${escapeHtml(syncInfo.lastSyncAt)}` : 'Local backups include notes, tasks, habits, boards, and encrypted Safe Folder items.'}
+        ${syncInfo.pendingCount > 0 ? `${syncInfo.pendingCount} item(s) waiting to sync` : (syncInfo.lastSyncAt ? `All notes backed up (${escapeHtml(syncInfo.lastSyncAt)})` : 'Local backups include notes, tasks, habits, boards, and encrypted Safe Folder items.')}
       </p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" id="btn-sync-now-settings" class="btn-secondary">Sync now</button>
+        <button type="button" id="btn-repair-sync" class="btn-secondary">Repair sync</button>
         <button type="button" id="btn-backup-now" class="btn-secondary">Back up now</button>
         <button type="button" id="btn-export-zip" class="btn-secondary">Export ZIP</button>
         <button type="button" id="btn-export-json" class="btn-secondary">Export JSON</button>
@@ -713,6 +715,18 @@ export async function renderSettingsScreen(container) {
       await caches.delete('veilnote-ai-models');
     }
     showToast('AI model cache cleared');
+  });
+
+  document.getElementById('btn-sync-now-settings')?.addEventListener('click', async () => {
+    const res = await flushSyncQueue();
+    showToast(res.ok ? 'All notes backed up' : `Sync waiting: ${res.reason || 'offline'}`);
+    renderSettingsScreen(container);
+  });
+
+  document.getElementById('btn-repair-sync')?.addEventListener('click', async () => {
+    const res = await repairSyncState();
+    showToast(res.ok ? `Sync repaired (${res.pulled || 0} synced)` : `Repair failed: ${res.reason || 'offline'}`);
+    renderSettingsScreen(container);
   });
 
   document.getElementById('btn-manual-sync')?.addEventListener('click', async () => {

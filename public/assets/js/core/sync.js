@@ -6,6 +6,8 @@ import { idbGetAll, idbPut, idbDelete, getSetting, setSetting, uuid } from './id
 import { apiFetch, getCurrentUser } from './auth.js';
 
 let isSyncing = false;
+let retryAttempt = 0;
+let retryTimer = null;
 const listeners = new Set();
 
 export function onSyncStateChange(fn) {
@@ -48,7 +50,7 @@ export async function enqueueChange(entityType, entityId, action, payload) {
   }
 }
 
-export async function flushSyncQueue() {
+export async function flushSyncQueue({ fullPull = false } = {}) {
   if (isSyncing) return { ok: false, reason: 'busy' };
   if (!navigator.onLine) {
     notifySyncState('offline');
@@ -65,11 +67,12 @@ export async function flushSyncQueue() {
   }
 
   isSyncing = true;
+  clearTimeout(retryTimer);
   notifySyncState('syncing');
 
   try {
     const queue = await idbGetAll('sync_queue');
-    const since = await getSetting('lastSyncAt', null);
+    const since = fullPull ? null : await getSetting('lastSyncAt', null);
 
     const res = await apiFetch('/api/sync', {
       method: 'POST',
@@ -79,7 +82,11 @@ export async function flushSyncQueue() {
       }),
     });
 
-    // Clear flushed queue items
+    if (!res || res.ok !== true || typeof res.remote_changes !== 'object') {
+      throw new Error('Invalid sync response from server');
+    }
+
+    // Clear flushed queue items only after confirmed server acceptance
     for (const item of queue) {
       if (item.queueId !== undefined) {
         await idbDelete('sync_queue', item.queueId);
@@ -101,52 +108,127 @@ export async function flushSyncQueue() {
       }
     }
 
-    // Apply remote changes for all entity types so two devices stay in sync
-    for (const remoteNote of res.remote_changes?.notes || []) {
-      await idbPut('notes', remoteNote);
-    }
-    for (const remoteTask of res.remote_changes?.tasks || []) {
-      await idbPut('tasks', remoteTask);
-    }
-    for (const remoteRem of res.remote_changes?.reminders || []) {
-      await idbPut('reminders', remoteRem);
-    }
-    for (const remoteHabit of res.remote_changes?.habits || []) {
-      await idbPut('habits', remoteHabit);
-    }
-    for (const remoteBoard of res.remote_changes?.boards || []) {
-      await idbPut('boards', remoteBoard);
+    const remoteNotes = Array.isArray(res.remote_changes?.notes) ? res.remote_changes.notes : [];
+    const localNotesBefore = await idbGetAll('notes');
+    const localActiveCount = localNotesBefore.filter((n) => !n.deleted_at).length;
+
+    // Empty-server safety check: if full pull returns 0 notes while local has active notes, log anomaly & keep local
+    if (!since && remoteNotes.length === 0 && localActiveCount > 0) {
+      await setSetting('lastSyncAnomaly', {
+        at: new Date().toISOString(),
+        reason: 'empty_server_response_with_local_notes',
+        localActiveCount,
+      });
+    } else {
+      // Strictly MERGE remote changes by id; never replace or delete local notes on missing items
+      for (const remoteNote of remoteNotes) {
+        if (remoteNote && remoteNote.id) {
+          await idbPut('notes', remoteNote);
+        }
+      }
     }
 
-    // Purge local notes deleted > 30 days ago
-    const cutoff = Date.now() - 30 * 86400 * 1000;
-    const localNotes = await idbGetAll('notes');
-    for (const n of localNotes) {
-      if (n.deleted_at && new Date(n.deleted_at).getTime() < cutoff) {
-        await idbDelete('notes', n.id);
-      }
+    for (const remoteVault of res.remote_changes?.vaults || []) {
+      if (remoteVault && remoteVault.id) await idbPut('vaults', remoteVault);
+    }
+    for (const remoteTask of res.remote_changes?.tasks || []) {
+      if (remoteTask && remoteTask.id) await idbPut('tasks', remoteTask);
+    }
+    for (const remoteRem of res.remote_changes?.reminders || []) {
+      if (remoteRem && remoteRem.id) await idbPut('reminders', remoteRem);
+    }
+    for (const remoteHabit of res.remote_changes?.habits || []) {
+      if (remoteHabit && remoteHabit.id) await idbPut('habits', remoteHabit);
+    }
+    for (const remoteBoard of res.remote_changes?.boards || []) {
+      if (remoteBoard && remoteBoard.id) await idbPut('boards', remoteBoard);
     }
 
     if (res.server_time) {
       await setSetting('lastSyncAt', res.server_time);
     }
 
+    retryAttempt = 0;
     notifySyncState('synced', res.server_time || new Date().toISOString());
     return {
       ok: true,
       conflicts: (res.conflicts || []).length,
-      pulled: (res.remote_changes?.notes || []).length,
+      pulled: remoteNotes.length,
     };
   } catch (err) {
     if (err?.code === 'NON_JSON' || err?.status === 404) {
       notifySyncState('local');
       return { ok: true, localOnly: true, reason: 'static_host' };
     }
+    // Keep sync_queue intact and schedule exponential backoff retry
+    if (navigator.onLine && err?.status !== 401) {
+      const delayMs = Math.min(60000, 2000 * (2 ** retryAttempt));
+      retryAttempt = Math.min(retryAttempt + 1, 5);
+      retryTimer = setTimeout(() => {
+        flushSyncQueue().catch(() => {});
+      }, delayMs);
+    }
     notifySyncState(navigator.onLine ? 'error' : 'offline', err.message);
     return { ok: false, reason: err.message };
   } finally {
     isSyncing = false;
   }
+}
+
+export async function verifySyncIntegrity() {
+  const user = getCurrentUser();
+  if (!user || user.localOnly || !navigator.onLine) {
+    return { ok: false, reason: 'offline_or_local' };
+  }
+  const [localNotes, localVaults, remote] = await Promise.all([
+    idbGetAll('notes'),
+    idbGetAll('vaults'),
+    apiFetch('/api/recovery/summary'),
+  ]);
+  const localActiveNotes = localNotes.filter((n) => !n.deleted_at).length;
+  const serverActiveNotes = Number(remote?.counts?.notes || 0);
+  const serverVaults = Number(remote?.counts?.vaults || 0);
+  const diff = localActiveNotes !== serverActiveNotes || localVaults.length !== serverVaults;
+  return {
+    ok: !diff,
+    localActiveNotes,
+    serverActiveNotes,
+    localVaults: localVaults.length,
+    serverVaults,
+    needsRepair: diff,
+  };
+}
+
+export async function repairSyncState() {
+  const [notes, vaults, existingQueue] = await Promise.all([
+    idbGetAll('notes'),
+    idbGetAll('vaults'),
+    idbGetAll('sync_queue'),
+  ]);
+  const queuedIds = new Set(existingQueue.map((q) => `${q.entity_type}:${q.entity_id}`));
+  for (const v of vaults) {
+    if (v?.id && !queuedIds.has(`vault:${v.id}`)) {
+      await idbPut('sync_queue', {
+        entity_type: 'vault',
+        entity_id: v.id,
+        action: 'create',
+        payload: v,
+        queued_at: new Date().toISOString(),
+      });
+    }
+  }
+  for (const n of notes) {
+    if (n?.id && !queuedIds.has(`note:${n.id}`)) {
+      await idbPut('sync_queue', {
+        entity_type: 'note',
+        entity_id: n.id,
+        action: 'update',
+        payload: n,
+        queued_at: new Date().toISOString(),
+      });
+    }
+  }
+  return flushSyncQueue({ fullPull: true });
 }
 
 export async function getSyncOverview() {

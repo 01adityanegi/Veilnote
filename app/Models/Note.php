@@ -64,7 +64,7 @@ final class Note
             'INSERT INTO notes
                 (id, user_id, vault_id, title, body, title_enc, body_enc, tags, pinned, color, archived, created_at, updated_at, version)
              VALUES
-                (:id, :user_id, :vault_id, :title, :body, :title_enc, :body_enc, :tags, :pinned, :color, :archived, NOW(), NOW(), 1)'
+                (:id, :user_id, :vault_id, :title, :body, :title_enc, :body_enc, :tags, :pinned, :color, :archived, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 1)'
         );
         $stmt->execute([
             ':id' => $id,
@@ -108,7 +108,7 @@ final class Note
                  archived = :archived,
                  deleted_at = :deleted_at,
                  version = version + 1,
-                 updated_at = NOW()
+                 updated_at = UTC_TIMESTAMP()
              WHERE id = :id AND user_id = :user_id'
         );
 
@@ -130,30 +130,73 @@ final class Note
         return self::findForUser($pdo, $userId, $noteId);
     }
 
-    public static function softDelete(PDO $pdo, string $userId, string $noteId): bool
+    public static function softDelete(PDO $pdo, string $userId, string $noteId, string $actor = 'api'): bool
     {
+        $existing = self::findForUser($pdo, $userId, $noteId);
         $stmt = $pdo->prepare(
-            'UPDATE notes SET deleted_at = NOW(), pinned = 0, version = version + 1, updated_at = NOW()
+            'UPDATE notes SET deleted_at = UTC_TIMESTAMP(), pinned = 0, version = version + 1, updated_at = UTC_TIMESTAMP()
              WHERE id = :id AND user_id = :user_id AND deleted_at IS NULL'
         );
         $stmt->execute([':id' => $noteId, ':user_id' => $userId]);
-        return $stmt->rowCount() > 0;
+        $ok = $stmt->rowCount() > 0;
+        if ($ok) {
+            self::recordAudit($pdo, $userId, $noteId, 'soft_delete', $actor, $existing['deleted_at'] ?? null, gmdate('Y-m-d H:i:s'));
+        }
+        return $ok;
     }
 
-    public static function restore(PDO $pdo, string $userId, string $noteId): bool
+    public static function restore(PDO $pdo, string $userId, string $noteId, string $actor = 'api'): bool
     {
+        $existing = self::findForUser($pdo, $userId, $noteId);
         $stmt = $pdo->prepare(
-            'UPDATE notes SET deleted_at = NULL, version = version + 1, updated_at = NOW()
+            'UPDATE notes SET deleted_at = NULL, version = version + 1, updated_at = UTC_TIMESTAMP()
              WHERE id = :id AND user_id = :user_id AND deleted_at IS NOT NULL'
         );
         $stmt->execute([':id' => $noteId, ':user_id' => $userId]);
-        return $stmt->rowCount() > 0;
+        $ok = $stmt->rowCount() > 0;
+        if ($ok) {
+            self::recordAudit($pdo, $userId, $noteId, 'restore', $actor, $existing['deleted_at'] ?? null, null);
+        }
+        return $ok;
     }
 
-    public static function purge(PDO $pdo, string $userId, string $noteId): bool
+    public static function purge(PDO $pdo, string $userId, string $noteId, string $actor = 'api'): bool
     {
+        $existing = self::findForUser($pdo, $userId, $noteId);
         $stmt = $pdo->prepare('DELETE FROM notes WHERE id = :id AND user_id = :user_id');
         $stmt->execute([':id' => $noteId, ':user_id' => $userId]);
-        return $stmt->rowCount() > 0;
+        $ok = $stmt->rowCount() > 0;
+        if ($ok) {
+            self::recordAudit($pdo, $userId, $noteId, 'hard_delete', $actor, $existing['deleted_at'] ?? null, null);
+        }
+        return $ok;
+    }
+
+    public static function recordAudit(
+        PDO $pdo,
+        string $userId,
+        string $noteId,
+        string $action,
+        string $actor,
+        ?string $oldDeletedAt,
+        ?string $newDeletedAt
+    ): void {
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO notes_audit (id, user_id, note_id, action, actor, old_deleted_at, new_deleted_at, created_at)
+                 VALUES (:id, :uid, :nid, :act, :actor, :old_del, :new_del, UTC_TIMESTAMP())'
+            );
+            $stmt->execute([
+                ':id' => generateUuidV4(),
+                ':uid' => $userId,
+                ':nid' => $noteId,
+                ':act' => $action,
+                ':actor' => substr($actor, 0, 64),
+                ':old_del' => $oldDeletedAt,
+                ':new_del' => $newDeletedAt,
+            ]);
+        } catch (Throwable) {
+            // Do not fail note ops if migration 013 has not been applied yet
+        }
     }
 }

@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS `notes` (
   KEY `idx_notes_user_deleted` (`user_id`, `deleted_at`),
   KEY `idx_notes_vault` (`vault_id`),
   CONSTRAINT `fk_notes_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_notes_vault` FOREIGN KEY (`vault_id`) REFERENCES `vaults` (`id`) ON DELETE CASCADE
+  CONSTRAINT `fk_notes_vault` FOREIGN KEY (`vault_id`) REFERENCES `vaults` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `note_attachments` (
