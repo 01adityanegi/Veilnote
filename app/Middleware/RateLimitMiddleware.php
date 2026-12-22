@@ -61,6 +61,45 @@ final class RateLimitMiddleware
         return substr((string) $ip, 0, 45);
     }
 
+    /**
+     * Generic action rate limiter (e.g., OAuth callbacks) backed by login_attempts.
+     */
+    public static function check(PDO $pdo, string $action, string $key, int $maxAttempts = 20, int $windowSeconds = 60): void
+    {
+        $bucket = substr('rl:' . $action . ':' . $key, 0, 255);
+        $ip = substr($key !== '' ? $key : self::clientIp(), 0, 45);
+        $window = max(1, $windowSeconds);
+        $limit = max(1, $maxAttempts);
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM login_attempts
+                 WHERE email = :bucket
+                   AND attempted_at >= DATE_SUB(NOW(), INTERVAL :window SECOND)'
+            );
+            $stmt->bindValue(':bucket', $bucket, PDO::PARAM_STR);
+            $stmt->bindValue(':window', $window, PDO::PARAM_INT);
+            $stmt->execute();
+
+            if ((int) $stmt->fetchColumn() >= $limit) {
+                jsonError(
+                    'RATE_LIMITED',
+                    'Too many requests. Please slow down and try again shortly.',
+                    429,
+                    ['retry_after_seconds' => $window]
+                );
+            }
+
+            $ins = $pdo->prepare(
+                'INSERT INTO login_attempts (ip_address, email, attempted_at, success)
+                 VALUES (:ip, :bucket, NOW(), 1)'
+            );
+            $ins->execute([':ip' => $ip, ':bucket' => $bucket]);
+        } catch (PDOException) {
+            // Allow request if rate-limit storage is unavailable
+        }
+    }
+
     public static function checkSocialLimit(PDO $pdo, string $userId, string $action, int $maxPerMinute = 20): void
     {
         $windowStart = date('Y-m-d H:i:00');
