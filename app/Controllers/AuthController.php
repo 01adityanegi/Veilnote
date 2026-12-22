@@ -19,16 +19,34 @@ final class AuthController
     public static function me(PDO $pdo): void
     {
         if (empty($_SESSION['user_id'])) {
-            // Try refresh token silently
+            // Try refresh token silently and rotate it on use
             $rawToken = $_COOKIE[AuthMiddleware::REFRESH_COOKIE] ?? '';
             if (is_string($rawToken) && strlen($rawToken) >= 32) {
                 $tokenHash = hash('sha256', $rawToken);
                 $stmt = $pdo->prepare(
-                    'SELECT user_id FROM refresh_tokens WHERE token_hash = :hash AND expires_at > NOW() LIMIT 1'
+                    'SELECT id, user_id, device_label FROM refresh_tokens WHERE token_hash = :hash AND expires_at > NOW() LIMIT 1'
                 );
                 $stmt->execute([':hash' => $tokenHash]);
                 $row = $stmt->fetch();
                 if ($row) {
+                    $newRaw = bin2hex(random_bytes(32));
+                    $newHash = hash('sha256', $newRaw);
+                    $days = max(1, (int) envValue('REMEMBER_DAYS', '90'));
+                    $newExpiry = date('Y-m-d H:i:s', time() + ($days * 86400));
+
+                    $pdo->prepare('DELETE FROM refresh_tokens WHERE id = :id')->execute([':id' => $row['id']]);
+                    $pdo->prepare(
+                        'INSERT INTO refresh_tokens (id, user_id, token_hash, device_label, expires_at, created_at)
+                         VALUES (:id, :user_id, :token_hash, :label, :expires_at, NOW())'
+                    )->execute([
+                        ':id' => generateUuidV4(),
+                        ':user_id' => $row['user_id'],
+                        ':token_hash' => $newHash,
+                        ':label' => $row['device_label'],
+                        ':expires_at' => $newExpiry,
+                    ]);
+
+                    AuthMiddleware::setRefreshCookie($newRaw, $days);
                     session_regenerate_id(true);
                     $_SESSION['user_id'] = $row['user_id'];
                 }
@@ -246,11 +264,11 @@ final class AuthController
         jsonResponse(['ok' => true]);
     }
 
-    private static function issueRefreshToken(PDO $pdo, string $userId, string $label): void
+    public static function issueRefreshToken(PDO $pdo, string $userId, string $label): void
     {
         $raw = bin2hex(random_bytes(32));
         $hash = hash('sha256', $raw);
-        $days = max(1, (int) envValue('REMEMBER_DAYS', '30'));
+        $days = max(1, (int) envValue('REMEMBER_DAYS', '90'));
         $expiresAt = date('Y-m-d H:i:s', time() + ($days * 86400));
 
         $stmt = $pdo->prepare(

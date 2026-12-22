@@ -2,7 +2,9 @@
  * Veilnote Custom Rich Text Editor
  */
 
-import { idbPut, idbGet, getSetting, uuid } from '../core/idb.js';
+import { idbPut, idbGet, idbDelete, getSetting, uuid } from '../core/idb.js';
+import { requestPersistentStorage } from '../core/offline.js';
+import { getCurrentUser } from '../core/auth.js';
 import { enqueueChange } from '../core/sync.js';
 import { saveVaultNote, moveNoteToVault, moveNoteToActiveVault, isVaultUnlocked, listVaultRecords, createVault } from '../core/vault.js';
 import { attachEdgeSwipeBack } from '../motion/nav.js';
@@ -76,6 +78,9 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
   const undoStack = [note.body || ''];
   const redoStack = [];
   let saveTimer = null;
+  let draftTimer = null;
+  let retryTimer = null;
+  let isPersisting = false;
   let detachToolbar = () => {};
 
   overlay.innerHTML = `
@@ -152,33 +157,79 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     tagInput.value = '';
   };
 
+  const saveDraftBuffer = async () => {
+    try {
+      const title = titleEl.value.trim();
+      const body = sanitizeHtml(surfaceEl.innerHTML);
+      if (!title && !htmlToPlainText(body) && !surfaceEl.querySelector('img')) return;
+      await idbPut('drafts', {
+        id: note.id,
+        vault_id: note.vault_id || null,
+        title,
+        body,
+        tags: [...(note.tags || [])],
+        updated_at: new Date().toISOString(),
+      });
+    } catch {
+      // Keep in memory if IDB draft write fails
+    }
+  };
+
   const persistNote = async () => {
-    commitPendingTag();
-    note.title = titleEl.value.trim();
-    note.body = sanitizeHtml(surfaceEl.innerHTML);
-    note.updated_at = new Date().toISOString();
+    if (isPersisting) return;
+    isPersisting = true;
+    clearTimeout(retryTimer);
+    try {
+      commitPendingTag();
+      note.title = titleEl.value.trim();
+      note.body = sanitizeHtml(surfaceEl.innerHTML);
+      note.updated_at = new Date().toISOString();
 
-    if (isNew && !note.title && !htmlToPlainText(note.body) && !surfaceEl.querySelector('img') && note.tags.length === 0) {
-      return;
-    }
+      const hasContent = Boolean(note.title || htmlToPlainText(note.body) || surfaceEl.querySelector('img') || note.tags.length > 0);
+      if (isNew && !hasContent) {
+        return;
+      }
 
-    saveEl.textContent = 'Saving...';
-    const existing = await idbGet('notes', note.id);
-    if (existing && !isNew) {
-      note.version = (existing.version || 1) + 1;
+      saveEl.textContent = 'Saving...';
+      const existing = await idbGet('notes', note.id);
+      if (existing && !isNew) {
+        note.version = (existing.version || 1) + 1;
+      }
+      const user = getCurrentUser();
+      if (user?.id && !note.owner_user_id) {
+        note.owner_user_id = user.id;
+      }
+      if (note.vault_id) {
+        await saveVaultNote(note);
+      } else {
+        await idbPut('notes', note);
+        await enqueueChange('note', note.id, existing ? 'update' : 'create', note);
+        if (!existing) {
+          await awardPoints(10);
+          requestPersistentStorage().catch(() => {});
+        }
+      }
+      await idbDelete('drafts', note.id).catch(() => {});
+      saveEl.textContent = navigator.onLine && user && !user.localOnly
+        ? 'Saved and backed up'
+        : 'Saved on this device';
+    } catch {
+      saveEl.textContent = 'Could not save, retrying';
+      await saveDraftBuffer();
+      retryTimer = setTimeout(() => {
+        persistNote();
+      }, 1500);
+    } finally {
+      isPersisting = false;
     }
-    if (note.vault_id) {
-      await saveVaultNote(note);
-    } else {
-      await idbPut('notes', note);
-      await enqueueChange('note', note.id, existing ? 'update' : 'create', note);
-      if (!existing) await awardPoints(10);
-    }
-    saveEl.textContent = 'Saved';
   };
 
   const scheduleSave = () => {
     saveEl.textContent = 'Editing';
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      saveDraftBuffer();
+    }, 300);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       pushUndo();
@@ -751,12 +802,32 @@ export async function openNoteEditor(noteOrNull, onSavedOrClosed) {
     openBottomSheet('Note options', wrap);
   });
 
+  const flushOnLifecycle = () => {
+    clearTimeout(saveTimer);
+    clearTimeout(draftTimer);
+    saveDraftBuffer();
+    persistNote();
+  };
+  const onVisibilityChange = () => {
+    if (document.hidden) flushOnLifecycle();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', flushOnLifecycle);
+  window.addEventListener('beforeunload', flushOnLifecycle);
+  document.addEventListener('freeze', flushOnLifecycle);
+
   const detachEdgeSwipe = attachEdgeSwipeBack(overlay, {
     onBack: () => closeEditor(),
   });
 
   const closeEditor = async ({ skipPersist = false } = {}) => {
     clearTimeout(saveTimer);
+    clearTimeout(draftTimer);
+    clearTimeout(retryTimer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pagehide', flushOnLifecycle);
+    window.removeEventListener('beforeunload', flushOnLifecycle);
+    document.removeEventListener('freeze', flushOnLifecycle);
     detachEdgeSwipe();
     if (!skipPersist) {
       await persistNote();

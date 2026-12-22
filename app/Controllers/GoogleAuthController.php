@@ -197,6 +197,7 @@ final class GoogleAuthController
     {
         session_regenerate_id(true);
         $_SESSION['user_id'] = $userId;
+        AuthController::issueRefreshToken($pdo, $userId, 'Google Sign-In');
         $pdo->prepare('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = :uid')->execute([':uid' => $userId]);
         self::logLoginEvent($pdo, $userId, $method);
     }

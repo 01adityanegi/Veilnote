@@ -36,7 +36,7 @@ test('Backup script and legacy fixture seeder exist and verify row counts/checks
 
 test('IndexedDB v4 upgrade is additive with 30-day snapshot restore and SW preserves user caches', () => {
   const idb = fs.readFileSync(path.join(ROOT, 'public', 'assets', 'js', 'core', 'idb.js'), 'utf8');
-  assert.ok(idb.includes('DB_VERSION = 4'));
+  assert.ok(/DB_VERSION = [45]/.test(idb));
   assert.ok(idb.includes('pre_upgrade_snapshots'));
   assert.ok(idb.includes('restorePreUpgradeSnapshot'));
   assert.equal(idb.includes('deleteObjectStore'), false);

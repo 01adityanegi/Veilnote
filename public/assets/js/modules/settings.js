@@ -47,6 +47,7 @@ export async function renderSettingsScreen(container) {
   const autoLockSeconds = await getSetting('autoLockSeconds', 120);
   const quickHideEnabled = await getSetting('quickHideEnabled', true);
   const aiEnabled = await getSetting('aiEnabled', true);
+  const storagePersisted = await getSetting('storagePersisted', false);
   const vaultRecords = await listVaultRecords();
   const syncInfo = await getSyncOverview();
   const availableSounds = await getAllAvailableSounds();
@@ -392,6 +393,9 @@ export async function renderSettingsScreen(container) {
             <button type="button" id="btn-offline-audit" class="btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Check offline ready</button>
             <button type="button" id="btn-safe-cleanup" class="btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Clean optional caches</button>
           </div>
+        </div>
+        <div id="storage-protection-status" style="font-size:0.82rem;margin-bottom:6px;">
+          <strong>Storage protection:</strong> <span id="storage-protection-val">${storagePersisted ? 'On' : 'Off'}</span> — ${storagePersisted ? 'Browser agreed to protect local notes from automatic cleanup.' : 'Best-effort storage; install the app or sign in to keep notes backed up.'}
         </div>
         <div id="offline-audit-results" style="font-size:0.78rem;color:var(--text-muted);">Tap "Check offline ready" to verify assets, storage quota, and service worker status.</div>
       </div>

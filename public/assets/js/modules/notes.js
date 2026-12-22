@@ -2,8 +2,9 @@
  * Veilnote Notes Home Screen (Masonry, Fuzzy Search, Multi-Select, Trash/Archive)
  */
 
-import { idbGetAll, idbPut, idbDelete, uuid } from '../core/idb.js';
-import { apiFetch, getCurrentUser } from '../core/auth.js';
+import { idbGetAll, idbPut, idbDelete, guardedDeleteUserRecord, belongsToUserNamespace, getSetting, uuid } from '../core/idb.js';
+import { apiFetch, getCurrentUser, isSessionExpired } from '../core/auth.js';
+import { isIosSafariBrowser } from '../core/offline.js';
 import { enqueueChange } from '../core/sync.js';
 import { isVaultUnlocked, getUnlockedVaultNotes, lockVault, getActiveVaultInfo } from '../core/vault.js';
 import { iconSvg } from '../ui/icons.js';
@@ -23,12 +24,61 @@ export function setNotesSearchQuery(q) {
   searchQuery = (q || '').trim();
 }
 
+export async function recoverUnsavedDrafts() {
+  const drafts = await idbGetAll('drafts').catch(() => []);
+  if (drafts.length === 0) return 0;
+
+  let recovered = 0;
+  const user = getCurrentUser();
+  for (const d of drafts) {
+    if (!d || !d.id || d.vault_id) continue;
+    const existing = (await idbGetAll('notes')).find((n) => n.id === d.id);
+    const now = new Date().toISOString();
+    const note = existing
+      ? {
+          ...existing,
+          title: d.title || existing.title,
+          body: d.body || existing.body,
+          tags: Array.isArray(d.tags) ? d.tags : existing.tags,
+          updated_at: d.updated_at || now,
+          version: (existing.version || 1) + 1,
+        }
+      : {
+          id: d.id,
+          vault_id: null,
+          owner_user_id: user?.id || null,
+          title: d.title || '',
+          body: d.body || '',
+          tags: Array.isArray(d.tags) ? d.tags : [],
+          pinned: 0,
+          color: '',
+          archived: 0,
+          created_at: d.updated_at || now,
+          updated_at: d.updated_at || now,
+          deleted_at: null,
+          version: 1,
+        };
+    await idbPut('notes', note);
+    await enqueueChange('note', note.id, existing ? 'update' : 'create', note);
+    await idbDelete('drafts', d.id).catch(() => {});
+    recovered++;
+  }
+  if (recovered > 0) {
+    showToast('Restored your unsaved note');
+  }
+  return recovered;
+}
+
 export async function ensureInitialLocalNotes() {
   const existing = await idbGetAll('notes');
   if (existing.length > 0) return;
 
-  // Try fetching from server if authenticated, else seed calm local starter notes
-  if (getCurrentUser() && navigator.onLine) {
+  // Never seed starter notes if a previous user session existed or user is signed in
+  const lastAuthUser = await getSetting('lastAuthUser', null);
+  const user = getCurrentUser();
+
+  // Try fetching from server if authenticated, else seed calm local starter notes only on first-ever launch
+  if (user && navigator.onLine) {
     try {
       const res = await apiFetch('/api/notes');
       if (Array.isArray(res.notes) && res.notes.length > 0) {
@@ -36,8 +86,13 @@ export async function ensureInitialLocalNotes() {
         return;
       }
     } catch {
-      // Fallback to local starter notes
+      // Never overwrite with starter notes when authenticated
     }
+    return;
+  }
+
+  if (lastAuthUser && lastAuthUser.id) {
+    return;
   }
 
   const now = new Date().toISOString();
@@ -89,11 +144,13 @@ export async function ensureInitialLocalNotes() {
 }
 
 export async function renderNotesScreen(container) {
+  await recoverUnsavedDrafts();
   await ensureInitialLocalNotes();
   const vaultOpen = isVaultUnlocked();
+  const activeUid = getCurrentUser()?.id || null;
   const allNotes = vaultOpen
     ? getUnlockedVaultNotes()
-    : (await idbGetAll('notes')).filter((n) => !n.vault_id);
+    : (await idbGetAll('notes')).filter((n) => !n.vault_id && belongsToUserNamespace(n, activeUid));
 
   // Collect tags from non-deleted notes
   const tagSet = new Set();
@@ -155,6 +212,19 @@ export async function renderNotesScreen(container) {
     bodyHtml = `<div class="notes-masonry">${filtered.map(renderNoteCard).join('')}</div>`;
   }
 
+  const sessionBannerHtml = isSessionExpired()
+    ? `<div class="card-panel" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;border-color:var(--accent-warm);">
+         <span style="font-size:0.85rem;">Sign in again to sync your notes. Your local notes remain safe on this device.</span>
+         <button type="button" id="btn-reauth-banner" class="btn-secondary" style="min-height:34px;padding:4px 12px;font-size:0.78rem;">Sign in</button>
+       </div>`
+    : '';
+
+  const iosBannerHtml = isIosSafariBrowser()
+    ? `<div class="card-panel" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;">
+         <span style="font-size:0.82rem;color:var(--text-muted);">Add Veilnote to your Home Screen to protect local notes from Safari's 7-day cleanup. Synced notes are also safe on the server.</span>
+       </div>`
+    : '';
+
   const vaultBannerHtml = vaultOpen
     ? `<div class="card-panel" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;margin-bottom:12px;border-color:var(--accent-warm);">
          <span style="font-size:0.85rem;font-weight:600;color:var(--accent-warm);">Safe Folder: ${escapeHtml(getActiveVaultInfo()?.name || 'Private')}</span>
@@ -162,7 +232,11 @@ export async function renderNotesScreen(container) {
        </div>`
     : '';
 
-  container.innerHTML = vaultBannerHtml + chipsHtml + bodyHtml;
+  container.innerHTML = sessionBannerHtml + iosBannerHtml + vaultBannerHtml + chipsHtml + bodyHtml;
+
+  document.getElementById('btn-reauth-banner')?.addEventListener('click', () => {
+    document.getElementById('btn-header-settings')?.click();
+  });
 
   document.getElementById('btn-lock-vault')?.addEventListener('click', () => {
     lockVault('manual');
@@ -408,7 +482,7 @@ function bindSelectionBar(container, allNotes) {
       const n = allNotes.find((x) => x.id === id);
       if (n) {
         if (n.deleted_at) {
-          await idbDelete('notes', n.id);
+          await guardedDeleteUserRecord('notes', n.id, { confirmed: true, reason: 'trash-permanent-delete' });
           await enqueueChange('note', n.id, 'delete', n);
         } else {
           n.deleted_at = new Date().toISOString();

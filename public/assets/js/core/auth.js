@@ -8,6 +8,11 @@ const OFFLINE_PBKDF2_ITERS = 600000;
 
 let csrfToken = '';
 let currentUser = null;
+let sessionExpired = false;
+
+export function isSessionExpired() {
+  return sessionExpired;
+}
 
 function bytesToB64(bytes) {
   let bin = '';
@@ -135,22 +140,42 @@ export async function checkSession() {
     const data = await apiFetch('/api/auth/me');
     if (data.authenticated && data.user) {
       currentUser = data.user;
-      return { online: true, user: currentUser };
+      sessionExpired = false;
+      await setSetting('lastAuthUser', { id: currentUser.id, email: currentUser.email || '' });
+      return { online: true, user: currentUser, expired: false };
     }
+    // Server explicitly says unauthenticated: check if user had a previous session
+    const prevUser = await getSetting('lastAuthUser', null);
+    if (prevUser && prevUser.id) {
+      sessionExpired = true;
+      currentUser = null;
+      return { online: true, user: null, expired: true, previousUser: prevUser };
+    }
+    sessionExpired = false;
+    currentUser = null;
+    return { online: true, user: null, expired: false };
   } catch {
-    // Offline or static host
+    // Offline or static host: never treat network failure as logout
   }
 
   const savedEmail = await getSetting('lastLocalUserEmail', null);
   if (savedEmail) {
     const rec = await idbGet('offline_auth', savedEmail);
     if (rec?.user) {
-      currentUser = rec.user;
-      return { online: navigator.onLine, user: currentUser };
+      currentUser = { ...rec.user, offline: true };
+      sessionExpired = false;
+      return { online: navigator.onLine, user: currentUser, expired: false };
     }
   }
+  const prevUser = await getSetting('lastAuthUser', null);
+  if (prevUser && prevUser.id) {
+    currentUser = { ...prevUser, offline: true };
+    sessionExpired = false;
+    return { online: navigator.onLine, user: currentUser, expired: false };
+  }
   currentUser = null;
-  return { online: navigator.onLine, user: null };
+  sessionExpired = false;
+  return { online: navigator.onLine, user: null, expired: false };
 }
 
 export async function login(email, password, remember) {
@@ -168,7 +193,9 @@ export async function login(email, password, remember) {
       body: JSON.stringify({ email, password, remember }),
     });
     currentUser = data.user;
+    sessionExpired = false;
     await storeOfflineVerifier(email, password, data.user);
+    await setSetting('lastAuthUser', { id: data.user.id, email: data.user.email || email.toLowerCase() });
     if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
     return data.user;
   } catch (err) {
@@ -203,10 +230,12 @@ export async function register(email, password, remember, extra = {}) {
       }),
     });
     currentUser = data.user;
+    sessionExpired = false;
     if (data.profile) {
       await setSetting('localProfile', data.profile);
     }
     await storeOfflineVerifier(email, password, data.user);
+    await setSetting('lastAuthUser', { id: data.user.id, email: data.user.email || email.toLowerCase() });
     if (remember) await setSetting('lastLocalUserEmail', email.toLowerCase());
     return data.user;
   } catch (err) {
@@ -295,8 +324,11 @@ export async function logout() {
   } catch {
     // Ignore on static host
   } finally {
+    // Never clear local notes/tasks/habits/boards on logout; clear only session state
     currentUser = null;
+    sessionExpired = false;
     await setSetting('lastLocalUserEmail', null);
+    await setSetting('lastAuthUser', null);
   }
 }
 
@@ -349,7 +381,7 @@ export async function setLocalPasscode(passcode, user = currentUser) {
   crypto.getRandomValues(salt);
   const verifier = await deriveOfflineVerifier(pin, salt);
   await idbPut('local_passcode', {
-    id: uid,
+    user_id: uid,
     saltB64: bytesToB64(salt),
     verifierB64: bytesToB64(verifier),
     user: user || { id: uid, email: user?.email || 'local' },

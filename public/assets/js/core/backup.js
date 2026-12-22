@@ -6,7 +6,7 @@
 import {
   idbGetAll,
   idbPut,
-  idbClear,
+  guardedClearUserStore,
   createPreUpgradeSnapshot,
   getSetting,
 } from './idb.js';
@@ -258,12 +258,12 @@ export async function importBackupData(data, mode = 'merge') {
   if (mode === 'replace') {
     await createPreUpgradeSnapshot('pre-import-replace');
     await Promise.all([
-      idbClear('notes'),
-      idbClear('tasks'),
-      idbClear('reminders'),
-      idbClear('habits'),
-      idbClear('boards'),
-      idbClear('vaults'),
+      guardedClearUserStore('notes', { confirmed: true, reason: 'backup-replace' }),
+      guardedClearUserStore('tasks', { confirmed: true, reason: 'backup-replace' }),
+      guardedClearUserStore('reminders', { confirmed: true, reason: 'backup-replace' }),
+      guardedClearUserStore('habits', { confirmed: true, reason: 'backup-replace' }),
+      guardedClearUserStore('boards', { confirmed: true, reason: 'backup-replace' }),
+      guardedClearUserStore('vaults', { confirmed: true, reason: 'backup-replace' }),
     ]);
   }
 

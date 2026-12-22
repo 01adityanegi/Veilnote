@@ -2,7 +2,7 @@
  * Veilnote Offline Readiness, Persistent Storage & Quota Safety Manager
  */
 
-import { idbGetAll } from './idb.js';
+import { idbGetAll, setSetting } from './idb.js';
 
 export const CRITICAL_OFFLINE_URLS = [
   '/',
@@ -39,18 +39,32 @@ export const CRITICAL_OFFLINE_URLS = [
 
 export async function requestPersistentStorage() {
   if (!navigator.storage || typeof navigator.storage.persist !== 'function') {
+    await setSetting('storagePersisted', false).catch(() => {});
     return { supported: false, persisted: false };
   }
   try {
     const already = typeof navigator.storage.persisted === 'function'
       ? await navigator.storage.persisted()
       : false;
-    if (already) return { supported: true, persisted: true };
+    if (already) {
+      await setSetting('storagePersisted', true).catch(() => {});
+      return { supported: true, persisted: true };
+    }
     const granted = await navigator.storage.persist();
-    return { supported: true, persisted: Boolean(granted) };
+    const persisted = Boolean(granted);
+    await setSetting('storagePersisted', persisted).catch(() => {});
+    return { supported: true, persisted };
   } catch {
     return { supported: true, persisted: false };
   }
+}
+
+export function isIosSafariBrowser() {
+  const ua = navigator.userAgent || '';
+  const isIos = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!isIos) return false;
+  const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  return !isStandalone;
 }
 
 export async function getStorageQuotaStatus() {

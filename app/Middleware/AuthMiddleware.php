@@ -31,7 +31,7 @@ final class AuthMiddleware
                 // Rotate token
                 $newRaw = bin2hex(random_bytes(32));
                 $newHash = hash('sha256', $newRaw);
-                $days = max(1, (int) envValue('REMEMBER_DAYS', '30'));
+                $days = max(1, (int) envValue('REMEMBER_DAYS', '90'));
                 $newExpiry = date('Y-m-d H:i:s', time() + ($days * 86400));
 
                 $del = $pdo->prepare('DELETE FROM refresh_tokens WHERE id = :id');

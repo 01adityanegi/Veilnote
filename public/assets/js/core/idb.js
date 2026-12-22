@@ -3,7 +3,7 @@
  */
 
 const DB_NAME = 'veilnote_db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 const USER_DATA_STORES = [
   'notes',
@@ -15,6 +15,7 @@ const USER_DATA_STORES = [
   'boards',
   'board_palettes',
   'settings',
+  'drafts',
 ];
 
 const STORES = [
@@ -37,6 +38,8 @@ const STORES = [
   { name: 'voice_dictionary', keyPath: 'id' },
   { name: 'voice_snippets', keyPath: 'id' },
   { name: 'local_passcode', keyPath: 'user_id' },
+  // v5 additive stores: unsaved-draft buffer
+  { name: 'drafts', keyPath: 'id' },
 ];
 
 let dbPromise = null;
@@ -162,8 +165,42 @@ export async function createPreUpgradeSnapshot(reason = 'v4-upgrade') {
 
 export async function ensurePreUpgradeSnapshot() {
   const existing = await idbGetAll('pre_upgrade_snapshots');
-  if (existing.some((s) => s.reason === 'v4-upgrade')) return null;
-  return createPreUpgradeSnapshot('v4-upgrade');
+  if (existing.some((s) => s.reason === 'v5-upgrade')) return null;
+  return createPreUpgradeSnapshot('v5-upgrade');
+}
+
+/**
+ * Guarded delete for user data: takes a 30-day safety snapshot before deleting,
+ * and blocks unconfirmed automatic deletions of user data.
+ */
+export async function guardedDeleteUserRecord(storeName, key, { confirmed = false, reason = 'user-delete' } = {}) {
+  if (USER_DATA_STORES.includes(storeName) && !confirmed) {
+    throw new Error(`Blocked unconfirmed delete on ${storeName} (${reason})`);
+  }
+  if (USER_DATA_STORES.includes(storeName) && storeName !== 'drafts' && storeName !== 'settings') {
+    await createPreUpgradeSnapshot(`pre-delete-${storeName}-${reason}`).catch(() => {});
+  }
+  return idbDelete(storeName, key);
+}
+
+/**
+ * Guarded store clear: requires explicit confirmation and takes a 30-day safety snapshot.
+ */
+export async function guardedClearUserStore(storeName, { confirmed = false, reason = 'explicit-clear' } = {}) {
+  if (!confirmed) {
+    throw new Error(`Blocked unconfirmed clear on ${storeName} (${reason})`);
+  }
+  await createPreUpgradeSnapshot(`pre-clear-${storeName}-${reason}`).catch(() => {});
+  return idbClear(storeName);
+}
+
+/**
+ * Filter records belonging to the active user namespace (preserving legacy unowned records).
+ */
+export function belongsToUserNamespace(record, activeUserId) {
+  if (!record) return false;
+  if (!activeUserId) return !record.owner_user_id;
+  return !record.owner_user_id || record.owner_user_id === activeUserId;
 }
 
 export async function listPreUpgradeSnapshots() {
