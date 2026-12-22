@@ -129,4 +129,29 @@ final class AdminController
             'last_100_errors' => $lastErrors,
         ]);
     }
+
+    public static function dataSafetyStats(PDO $pdo, string $userId): void
+    {
+        AdminMiddleware::requireAdmin($pdo, $userId);
+        $alerts = [];
+        $purgeRuns = [];
+        try {
+            $alerts = $pdo->query(
+                'SELECT id, user_id, alert_type, prev_count, curr_count, details, resolved_at, created_at
+                 FROM data_loss_alerts ORDER BY created_at DESC LIMIT 50'
+            )->fetchAll() ?: [];
+            $purgeRuns = $pdo->query(
+                'SELECT id, dry_run, users_checked, rows_purged, aborted, abort_reason, created_at
+                 FROM trash_purge_runs ORDER BY created_at DESC LIMIT 20'
+            )->fetchAll() ?: [];
+        } catch (Throwable) {
+            // Tables may not be migrated yet
+        }
+
+        jsonResponse([
+            'ok' => true,
+            'alerts' => $alerts,
+            'purge_runs' => $purgeRuns,
+        ]);
+    }
 }

@@ -394,6 +394,9 @@ try {
     if ($uriPath === '/admin/api/notifications-stats' && $method === 'GET') {
         AdminController::notificationsStats($pdo, $userId);
     }
+    if ($uriPath === '/admin/api/data-safety' && $method === 'GET') {
+        AdminController::dataSafetyStats($pdo, $userId);
+    }
 
     if ($route === '/auth/password' && $method === 'POST') {
         AuthController::changePassword($pdo, $userId);
