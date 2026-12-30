@@ -13,8 +13,6 @@ import {
 import { iconSvg } from '../ui/icons.js';
 import {
   showToast,
-  openBottomSheet,
-  closeBottomSheet,
   emptyStateHtml,
   escapeHtml,
 } from '../ui/components.js';
@@ -491,20 +489,32 @@ function renderHistoryHtml(games, activeId) {
 
 function confirmDeleteGame(g, container, { fromGameView = false } = {}) {
   if (!g) return;
-  const body = document.createElement('div');
-  body.style.cssText = 'display:grid;gap:12px;';
-  body.innerHTML = `
-    <p style="margin:0;color:var(--text-muted);font-size:0.875rem;">
-      Delete this game (${g.players.map((p) => escapeHtml(p)).join(', ')})? This cannot be undone.
-    </p>
-    <div style="display:flex;gap:10px;justify-content:flex-end;">
-      <button type="button" id="cb-del-cancel" class="btn-secondary">Cancel</button>
-      <button type="button" id="cb-del-confirm" class="btn-primary" style="width:auto;background:var(--danger);border-color:var(--danger);">Delete</button>
+  document.getElementById('cb-delete-modal')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'cb-delete-modal';
+  modal.className = 'modal-backdrop';
+  modal.innerHTML = `
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cb-del-title">
+      <div class="modal-head">
+        <h3 id="cb-del-title">Delete Game</h3>
+      </div>
+      <p style="margin:0 0 14px;color:var(--text-muted);font-size:0.875rem;">
+        Delete this game (${g.players.map((p) => escapeHtml(p)).join(', ')})? This cannot be undone.
+      </p>
+      <div class="row-actions">
+        <button type="button" id="cb-del-cancel" class="btn-secondary">Cancel</button>
+        <button type="button" id="cb-del-confirm" class="btn-primary" style="width:auto;background:var(--danger);border-color:var(--danger);">Delete</button>
+      </div>
     </div>
   `;
-  openBottomSheet('Delete Game', body);
-  body.querySelector('#cb-del-cancel')?.addEventListener('click', () => closeBottomSheet());
-  body.querySelector('#cb-del-confirm')?.addEventListener('click', async () => {
+  document.body.appendChild(modal);
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.remove();
+  });
+  modal.querySelector('#cb-del-cancel')?.addEventListener('click', () => modal.remove());
+  modal.querySelector('#cb-del-confirm')?.addEventListener('click', async () => {
     try {
       await guardedDeleteUserRecord('callbreak_games', g.id, { confirmed: true, reason: 'user-delete-callbreak' });
       const curActive = await getActiveGameId();
@@ -515,7 +525,7 @@ function confirmDeleteGame(g, container, { fromGameView = false } = {}) {
         editingRoundIdx = null;
         viewMode = 'auto';
       }
-      closeBottomSheet();
+      modal.remove();
       showToast('Game deleted');
       await renderCallBreakScreen(container);
     } catch (err) {

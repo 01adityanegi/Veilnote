@@ -31,7 +31,11 @@ export function enhanceBottomSheet(backdropEl, opts = {}) {
   let detent = 'medium'; // 'medium' | 'large'
   let activeAnim = null;
 
-  const getMediumOffset = () => Math.round(window.innerHeight * 0.28);
+  const getMediumOffset = () => {
+    const h = sheet.offsetHeight || 0;
+    const maxVisible = Math.round(window.innerHeight * 0.72);
+    return h > maxVisible ? h - maxVisible : 0;
+  };
 
   function setSheetOffset(y) {
     currentY = y;
