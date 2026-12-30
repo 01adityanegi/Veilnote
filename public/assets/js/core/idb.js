@@ -3,7 +3,7 @@
  */
 
 const DB_NAME = 'veilnote_db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const USER_DATA_STORES = [
   'notes',
@@ -16,6 +16,7 @@ const USER_DATA_STORES = [
   'board_palettes',
   'settings',
   'drafts',
+  'callbreak_games',
 ];
 
 const STORES = [
@@ -40,6 +41,8 @@ const STORES = [
   { name: 'local_passcode', keyPath: 'user_id' },
   // v5 additive stores: unsaved-draft buffer
   { name: 'drafts', keyPath: 'id' },
+  // v6 additive stores: Call Break scorecard games
+  { name: 'callbreak_games', keyPath: 'id' },
 ];
 
 let dbPromise = null;
@@ -165,8 +168,8 @@ export async function createPreUpgradeSnapshot(reason = 'v4-upgrade') {
 
 export async function ensurePreUpgradeSnapshot() {
   const existing = await idbGetAll('pre_upgrade_snapshots');
-  if (existing.some((s) => s.reason === 'v5-upgrade')) return null;
-  return createPreUpgradeSnapshot('v5-upgrade');
+  if (existing.some((s) => s.reason === 'v6-upgrade')) return null;
+  return createPreUpgradeSnapshot('v6-upgrade');
 }
 
 /**

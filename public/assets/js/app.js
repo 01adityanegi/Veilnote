@@ -22,6 +22,7 @@ import { renderSettingsScreen, applyTheme } from './modules/settings.js';
 import { renderTasksScreen } from './modules/tasks.js';
 import { renderHabitsScreen, openNewHabitSheet } from './modules/habits.js';
 import { renderBoardScreen } from './modules/board.js';
+import { renderCallBreakScreen } from './modules/callbreak.js';
 import { startReminderScheduler, getMissedReminders } from './modules/reminders.js';
 import { initAppWallpaper } from './modules/media.js';
 import {
@@ -35,7 +36,7 @@ import { attachPullToRefresh } from './motion/lists.js';
 
 let activeTab = 'notes';
 let searchDebounce = null;
-const VALID_TABS = new Set(['notes', 'tasks', 'habits', 'board', 'social', 'profile', 'settings']);
+const VALID_TABS = new Set(['notes', 'tasks', 'habits', 'board', 'callbreak', 'social', 'profile', 'settings']);
 
 function readUiMirror(key, fallback = null) {
   try {
@@ -107,13 +108,14 @@ function applyTabChrome(tab) {
   const titleEl = document.getElementById('screen-title');
   const fabContainer = document.getElementById('fab-container');
   if (searchWrap) searchWrap.classList.toggle('hidden', tab !== 'notes');
-  if (fabContainer) fabContainer.classList.toggle('hidden', tab === 'board' || tab === 'social' || tab === 'profile');
+  if (fabContainer) fabContainer.classList.toggle('hidden', tab === 'board' || tab === 'callbreak' || tab === 'social' || tab === 'profile');
   if (titleEl) {
     const titles = {
       notes: 'Veilnote',
       tasks: 'Tasks',
       habits: 'Rituals',
       board: 'Board',
+      callbreak: 'Call Break',
       social: 'Social',
       profile: 'Profile',
       settings: 'Settings',
@@ -500,6 +502,8 @@ async function renderActiveTab() {
     await renderHabitsScreen(main);
   } else if (activeTab === 'board') {
     await renderBoardScreen(main);
+  } else if (activeTab === 'callbreak') {
+    await renderCallBreakScreen(main);
   } else if (activeTab === 'social') {
     const { renderSocialHub } = await import('./modules/social/index.js');
     await renderSocialHub(main, { onOpenProfile: () => switchTab('profile'), onOpenSettings: () => switchTab('settings') });

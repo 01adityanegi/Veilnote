@@ -1,6 +1,6 @@
 /* Veilnote Hand-Written Service Worker */
 
-const CACHE_VERSION = 'veilnote-v36';
+const CACHE_VERSION = 'veilnote-v39';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',
@@ -99,6 +99,8 @@ const PRECACHE_URLS = [
   '/assets/js/modules/board.js',
   '/assets/js/modules/board_brushes.js',
   '/assets/js/modules/board_palettes.js',
+  '/assets/js/modules/callbreak_engine.js',
+  '/assets/js/modules/callbreak.js',
   '/assets/js/modules/settings.js',
   '/assets/covers/mountains-1.jpg',
   '/assets/covers/cars-1.jpg',
