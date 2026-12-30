@@ -310,6 +310,24 @@
   position: relative;
 }
 
+.nav-item span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 400px) {
+  .nav-item {
+    font-size: 0.6rem;
+    padding: 4px 1px;
+  }
+  .nav-item .icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 .nav-item.is-active {
   color: var(--accent);
   font-weight: 600;
@@ -328,7 +346,7 @@ textarea,
 /* Morphing FAB */
 .fab-container {
   position: fixed;
-  right: max(18px, calc((100vw - 720px) / 2 + 18px));
+  right: max(18px, calc((100vw - 1140px) / 2 + 18px));
   bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + 16px);
   z-index: 35;
   display: flex;
@@ -959,6 +977,8 @@ body.has-wallpaper .app-shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -1407,4 +1427,17 @@ body.has-wallpaper .app-shell {
 .cb-step-val::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
+}
+
+@media (max-width: 420px) {
+  .card-panel {
+    padding: 12px;
+  }
+  .setting-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cb-th-name {
+    max-width: 64px;
+  }
 }
